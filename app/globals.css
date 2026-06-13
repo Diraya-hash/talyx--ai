@@ -4,12 +4,134 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ============================================================
+   THEME TOKENS
+   Channel triplets (space-separated RGB) consumed by Tailwind
+   via rgb(var(--token) / <alpha-value>). Full-value vars (charts,
+   shadows, effects) are kept separate where opacity math isn't needed.
+   ============================================================ */
+
+/* ---- Light theme — Draya identity (warm cream + deep teal + mint) ---- */
 :root {
+  color-scheme: light;
+
+  --bg: 242 240 232;            /* #F2F0E8 warm cream */
+  --bg-surface: 232 245 240;    /* #E8F5F0 mint surface (cards) */
+  --bg-elevated: 219 239 231;   /* #DBEFE7 deeper mint (hover) */
+  --bg-border: 211 223 216;     /* #D3DFD8 */
+  --bg-border-strong: 188 204 195; /* #BCCCC3 */
+
+  --fg: 19 38 33;               /* #132621 deep ink-teal (high contrast) */
+  --fg-muted: 74 95 88;         /* #4A5F58 */
+  --fg-subtle: 116 134 125;     /* #74867D */
+  --fg-dim: 166 180 170;        /* #A6B4AA */
+
+  --accent: 13 61 53;           /* #0D3D35 deep teal — primary */
+  --accent-hover: 19 80 67;     /* #135043 */
+  --accent-secondary: 26 92 80; /* #1A5C50 */
+  --accent-subtle: 219 239 231; /* #DBEFE7 mint tint */
+  --accent-ring: 13 61 53;      /* #0D3D35 */
+  --accent-fg: 13 61 53;        /* deep teal text on mint */
+
+  --success: 5 150 105;         /* #059669 */
+  --success-subtle: 215 240 230;/* #D7F0E6 */
+  --success-fg: 4 120 87;       /* #047857 */
+  --warning: 217 119 6;         /* #D97706 */
+  --warning-subtle: 250 237 213;/* #FAEDD5 */
+  --warning-fg: 180 83 9;       /* #B45309 */
+  --danger: 220 38 38;          /* #DC2626 */
+  --danger-subtle: 250 224 224; /* #FAE0E0 */
+  --danger-fg: 185 28 28;       /* #B91C1C */
+  --info: 37 99 235;            /* #2563EB */
+  --info-subtle: 219 232 251;   /* #DBE8FB */
+  --info-fg: 29 78 216;         /* #1D4ED8 */
+
+  /* Full-value helpers */
+  --chart-1: #0D3D35;
+  --chart-2: #2563EB;
+  --chart-3: #059669;
+  --chart-4: #D97706;
+  --chart-grid: rgba(13, 61, 53, 0.08);
+  --chart-axis: #74867D;
+  --chart-cursor: rgba(13, 61, 53, 0.12);
+  --chart-gap: #DBEFE7;
+
+  --grid-line: 13 61 53;
+  --scrollbar-thumb: rgba(13, 61, 53, 0.18);
+  --scrollbar-thumb-hover: rgba(13, 61, 53, 0.32);
+  --selection-bg: rgba(13, 61, 53, 0.16);
+  --selection-fg: #0D3D35;
+
+  --shadow-card: 0 1px 2px rgba(13, 61, 53, 0.06), 0 0 0 1px rgba(13, 61, 53, 0.05);
+  --shadow-elevated: 0 4px 12px rgba(13, 61, 53, 0.1), 0 16px 40px -8px rgba(13, 61, 53, 0.14), 0 0 0 1px rgba(13, 61, 53, 0.06);
+  --shadow-glow: 0 0 0 1px rgba(13, 61, 53, 0.22), 0 0 20px rgba(13, 61, 53, 0.1);
+  --shadow-ring: 0 0 0 1px rgba(13, 61, 53, 0.08);
+
+  --page-glow: radial-gradient(ellipse 80% 50% at 50% -20%, rgba(13, 61, 53, 0.06), transparent),
+    radial-gradient(ellipse 60% 40% at 80% 0%, rgba(46, 139, 122, 0.05), transparent);
+}
+
+/* ---- Dark theme — executive (calm, premium; Linear/Bloomberg-like) ---- */
+.dark {
   color-scheme: dark;
+
+  --bg: 11 17 20;               /* #0B1114 */
+  --bg-surface: 18 26 30;       /* #121A1E */
+  --bg-elevated: 27 37 42;      /* #1B252A */
+  --bg-border: 35 47 52;        /* #232F34 */
+  --bg-border-strong: 48 63 69; /* #303F45 */
+
+  --fg: 226 233 230;            /* #E2E9E6 high contrast, not pure white */
+  --fg-muted: 156 173 167;      /* #9CADA7 */
+  --fg-subtle: 106 122 116;     /* #6A7A74 */
+  --fg-dim: 64 79 74;           /* #404F4A */
+
+  --accent: 46 139 122;         /* #2E8B7A primary accent */
+  --accent-hover: 58 166 146;   /* #3AA692 */
+  --accent-secondary: 26 92 80; /* #1A5C50 secondary accent */
+  --accent-subtle: 18 38 33;    /* #122621 teal tint surface */
+  --accent-ring: 26 92 80;      /* #1A5C50 */
+  --accent-fg: 122 211 190;     /* #7AD3BE light teal text */
+
+  --success: 16 185 129;        /* #10B981 */
+  --success-subtle: 15 38 32;   /* #0F2620 */
+  --success-fg: 110 231 183;    /* #6EE7B7 */
+  --warning: 245 158 11;        /* #F59E0B */
+  --warning-subtle: 42 31 10;   /* #2A1F0A */
+  --warning-fg: 252 211 77;     /* #FCD34D */
+  --danger: 239 68 68;          /* #EF4444 */
+  --danger-subtle: 42 20 24;    /* #2A1418 */
+  --danger-fg: 252 165 165;     /* #FCA5A5 */
+  --info: 59 130 246;           /* #3B82F6 */
+  --info-subtle: 15 26 46;      /* #0F1A2E */
+  --info-fg: 147 197 253;       /* #93C5FD */
+
+  --chart-1: #2E8B7A;
+  --chart-2: #3B82F6;
+  --chart-3: #10B981;
+  --chart-4: #F59E0B;
+  --chart-grid: rgba(255, 255, 255, 0.05);
+  --chart-axis: #6A7A74;
+  --chart-cursor: rgba(48, 63, 69, 0.8);
+  --chart-gap: #232F34;
+
+  --grid-line: 255 255 255;
+  --scrollbar-thumb: rgba(255, 255, 255, 0.06);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.12);
+  --selection-bg: rgba(46, 139, 122, 0.3);
+  --selection-fg: #D6F5EC;
+
+  --shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-elevated: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 4px 12px rgba(0, 0, 0, 0.5), 0 16px 40px -8px rgba(0, 0, 0, 0.4);
+  --shadow-glow: 0 0 0 1px rgba(46, 139, 122, 0.4), 0 0 24px rgba(46, 139, 122, 0.18);
+  --shadow-ring: 0 0 0 1px rgba(255, 255, 255, 0.06);
+
+  --page-glow: radial-gradient(ellipse 80% 50% at 50% -20%, rgba(46, 139, 122, 0.1), transparent),
+    radial-gradient(ellipse 60% 40% at 80% 0%, rgba(26, 92, 80, 0.06), transparent);
 }
 
 html {
-  background-color: #08090B;
+  background-color: rgb(var(--bg));
 }
 
 html,
@@ -20,11 +142,9 @@ body {
 }
 
 body {
-  background-color: #08090B;
-  color: #E8E9ED;
-  background-image:
-    radial-gradient(ellipse 80% 50% at 50% -20%, rgba(124, 58, 237, 0.08), transparent),
-    radial-gradient(ellipse 60% 40% at 80% 0%, rgba(59, 130, 246, 0.04), transparent);
+  background-color: rgb(var(--bg));
+  color: rgb(var(--fg));
+  background-image: var(--page-glow);
 }
 
 /* Scrollbar */
@@ -36,62 +156,62 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--scrollbar-thumb);
   border-radius: 999px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--scrollbar-thumb-hover);
   background-clip: padding-box;
 }
 
 ::selection {
-  background-color: rgba(124, 58, 237, 0.3);
-  color: #EDE9FE;
+  background-color: var(--selection-bg);
+  color: var(--selection-fg);
 }
 
 /* Hairline grid pattern utility */
 .bg-grid {
   background-image:
-    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+    linear-gradient(rgb(var(--grid-line) / 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--grid-line) / 0.03) 1px, transparent 1px);
   background-size: 32px 32px;
 }
 
 .bg-dot-grid {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-image: radial-gradient(rgb(var(--grid-line) / 0.06) 1px, transparent 1px);
   background-size: 16px 16px;
 }
 
 /* Focus rings */
 *:focus-visible {
-  outline: 2px solid #7C3AED;
+  outline: 2px solid rgb(var(--accent));
   outline-offset: 2px;
   border-radius: 4px;
 }
 
-/* Recharts dark theme overrides */
+/* Recharts theme overrides (theme-aware) */
 .recharts-cartesian-axis-tick-value {
-  fill: #5C5F69 !important;
+  fill: var(--chart-axis) !important;
   font-size: 11px;
 }
 .recharts-default-tooltip {
-  background-color: #16181D !important;
-  border: 1px solid #2A2D35 !important;
+  background-color: rgb(var(--bg-elevated)) !important;
+  border: 1px solid rgb(var(--bg-border-strong)) !important;
   border-radius: 8px !important;
   font-size: 12px !important;
 }
 .recharts-tooltip-label {
-  color: #E8E9ED !important;
+  color: rgb(var(--fg)) !important;
   font-weight: 500 !important;
 }
 .recharts-tooltip-item {
-  color: #9396A1 !important;
+  color: rgb(var(--fg-muted)) !important;
 }
 .recharts-cartesian-grid-horizontal line,
 .recharts-cartesian-grid-vertical line {
-  stroke: rgba(255, 255, 255, 0.04) !important;
+  stroke: var(--chart-grid) !important;
 }
 
 /* Subtle inner border shimmer for AI elements */
@@ -106,12 +226,36 @@ body {
   padding: 1px;
   background: linear-gradient(
     135deg,
-    rgba(124, 58, 237, 0.5),
-    rgba(124, 58, 237, 0.05) 40%,
+    rgb(var(--accent) / 0.5),
+    rgb(var(--accent) / 0.05) 40%,
     transparent 70%
   );
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   pointer-events: none;
+}
+
+/* Print — used by Reports Center PDF export */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  .print-reset-pad {
+    padding-left: 0 !important;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  body {
+    background-image: none !important;
+  }
+  .print-doc,
+  .print-doc * {
+    color: #0b1114 !important;
+  }
+  .print-doc .print-rule {
+    border-color: #cbd5cf !important;
+  }
 }

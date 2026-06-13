@@ -8,48 +8,49 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        // Linear-style zinc-based dark surfaces
+        // Channel-based tokens (space-separated RGB) so Tailwind opacity
+        // modifiers keep working (e.g. bg-accent/20). Values live in
+        // globals.css and swap between :root (light) and .dark (dark).
         bg: {
-          DEFAULT: "#08090B",     // page background — deeper than zinc-950
-          surface: "#0E0F12",     // cards
-          elevated: "#16181D",    // elevated cards / hover
-          border: "#1F2228",      // hairline borders
-          "border-strong": "#2A2D35",
+          DEFAULT: "rgb(var(--bg) / <alpha-value>)",
+          surface: "rgb(var(--bg-surface) / <alpha-value>)",
+          elevated: "rgb(var(--bg-elevated) / <alpha-value>)",
+          border: "rgb(var(--bg-border) / <alpha-value>)",
+          "border-strong": "rgb(var(--bg-border-strong) / <alpha-value>)",
         },
         fg: {
-          DEFAULT: "#E8E9ED",     // primary text
-          muted: "#9396A1",       // secondary
-          subtle: "#5C5F69",      // tertiary
-          dim: "#3A3D45",         // quaternary
+          DEFAULT: "rgb(var(--fg) / <alpha-value>)",
+          muted: "rgb(var(--fg-muted) / <alpha-value>)",
+          subtle: "rgb(var(--fg-subtle) / <alpha-value>)",
+          dim: "rgb(var(--fg-dim) / <alpha-value>)",
         },
-        // Indigo/violet primary accent
         accent: {
-          DEFAULT: "#7C3AED",     // violet-600
-          hover: "#8B5CF6",       // violet-500
-          subtle: "#1B1530",      // violet bg tint
-          ring: "#6D28D9",
-          fg: "#EDE9FE",
+          DEFAULT: "rgb(var(--accent) / <alpha-value>)",
+          hover: "rgb(var(--accent-hover) / <alpha-value>)",
+          secondary: "rgb(var(--accent-secondary) / <alpha-value>)",
+          subtle: "rgb(var(--accent-subtle) / <alpha-value>)",
+          ring: "rgb(var(--accent-ring) / <alpha-value>)",
+          fg: "rgb(var(--accent-fg) / <alpha-value>)",
         },
-        // Status colors with dark-mode-tuned values
         success: {
-          DEFAULT: "#10B981",
-          subtle: "#0F2620",
-          fg: "#6EE7B7",
+          DEFAULT: "rgb(var(--success) / <alpha-value>)",
+          subtle: "rgb(var(--success-subtle) / <alpha-value>)",
+          fg: "rgb(var(--success-fg) / <alpha-value>)",
         },
         warning: {
-          DEFAULT: "#F59E0B",
-          subtle: "#2A1F0A",
-          fg: "#FCD34D",
+          DEFAULT: "rgb(var(--warning) / <alpha-value>)",
+          subtle: "rgb(var(--warning-subtle) / <alpha-value>)",
+          fg: "rgb(var(--warning-fg) / <alpha-value>)",
         },
         danger: {
-          DEFAULT: "#EF4444",
-          subtle: "#2A1418",
-          fg: "#FCA5A5",
+          DEFAULT: "rgb(var(--danger) / <alpha-value>)",
+          subtle: "rgb(var(--danger-subtle) / <alpha-value>)",
+          fg: "rgb(var(--danger-fg) / <alpha-value>)",
         },
         info: {
-          DEFAULT: "#3B82F6",
-          subtle: "#0F1A2E",
-          fg: "#93C5FD",
+          DEFAULT: "rgb(var(--info) / <alpha-value>)",
+          subtle: "rgb(var(--info-subtle) / <alpha-value>)",
+          fg: "rgb(var(--info-fg) / <alpha-value>)",
         },
       },
       fontFamily: {
@@ -68,19 +69,19 @@ module.exports = {
         tighter: "-0.02em",
       },
       boxShadow: {
-        card: "0 0 0 1px rgba(255,255,255,0.04), 0 1px 2px rgba(0,0,0,0.4)",
-        elevated:
-          "0 0 0 1px rgba(255,255,255,0.06), 0 4px 12px rgba(0,0,0,0.5), 0 16px 40px -8px rgba(0,0,0,0.4)",
-        glow: "0 0 0 1px rgba(124,58,237,0.4), 0 0 24px rgba(124,58,237,0.18)",
-        ring: "0 0 0 1px rgba(255,255,255,0.06)",
+        // Theme-aware: definitions live in globals.css per theme.
+        card: "var(--shadow-card)",
+        elevated: "var(--shadow-elevated)",
+        glow: "var(--shadow-glow)",
+        ring: "var(--shadow-ring)",
       },
       backgroundImage: {
         "grid-fade":
-          "linear-gradient(to bottom, transparent, #08090B 80%), radial-gradient(ellipse at top, rgba(124,58,237,0.08), transparent 60%)",
+          "linear-gradient(to bottom, transparent, rgb(var(--bg)) 80%), radial-gradient(ellipse at top, rgb(var(--accent) / 0.08), transparent 60%)",
         "ai-glow":
-          "radial-gradient(ellipse at top right, rgba(124,58,237,0.16), transparent 60%)",
+          "radial-gradient(ellipse at top right, rgb(var(--accent) / 0.16), transparent 60%)",
         "shimmer":
-          "linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.04) 50%, transparent 100%)",
+          "linear-gradient(90deg, transparent 0%, rgb(var(--fg) / 0.04) 50%, transparent 100%)",
       },
       animation: {
         "fade-up": "fadeUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) both",

@@ -21,7 +21,7 @@ export function StatCard({
   delta,
   icon: Icon,
   spark,
-  sparkColor = "#7C3AED",
+  sparkColor = "#2E8B7A",
   delay = 0,
 }: StatCardProps) {
   return (

@@ -10,7 +10,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { NineBoxGrid } from "@/components/succession/nine-box-grid";
 import { CriticalRolesList } from "@/components/succession/critical-roles-list";
-import { orgMetrics } from "@/lib/mock-data";
+import { orgMetrics, readyNowCount } from "@/lib/mock-data";
 
 export default function SuccessionPage() {
   return (
@@ -75,7 +75,7 @@ export default function SuccessionPage() {
         />
         <StatCard
           label="Ready Now"
-          value={12}
+          value={readyNowCount}
           delta={{ value: "+4 this Q", positive: true }}
           icon={Target}
           spark={[6, 7, 8, 9, 10, 11, 12]}

@@ -222,3 +222,103 @@ export function gapPriority(gap: number): "high" | "medium" | "low" {
   if (gap === 1) return "medium";
   return "low";
 }
+
+// ---- Derived helpers (replace hardcoded magic numbers) ----
+export const readyNowCount = employees.filter((e) => e.readiness === "ready_now").length;
+export const atRiskCount = employees.filter((e) => e.retentionRisk !== "low").length;
+
+// ============================================================
+// LEARNING DASHBOARD
+// ============================================================
+
+export const learningKpis = {
+  completionRate: 82,        // %
+  learningHours: 14820,      // total hours this cycle
+  hoursPerEmployee: 11.9,
+  skillsReadiness: 74,       // %
+  activeLearners: 1064,
+  coursesCompleted: 3271,
+};
+
+export const learningHoursTrend = [
+  { month: "Jan", hours: 1680, target: 1800 },
+  { month: "Feb", hours: 1820, target: 1800 },
+  { month: "Mar", hours: 1990, target: 1900 },
+  { month: "Apr", hours: 2140, target: 2000 },
+  { month: "May", hours: 2280, target: 2100 },
+  { month: "Jun", hours: 2410, target: 2200 },
+  { month: "Jul", hours: 2500, target: 2300 },
+];
+
+export type DeptLearning = {
+  dept: string;
+  completion: number;   // %
+  hours: number;        // avg hours / employee
+  readiness: number;    // skills readiness %
+  learners: number;
+};
+
+export const departmentLearning: DeptLearning[] = [
+  { dept: "Technology", completion: 88, hours: 14.2, readiness: 78, learners: 312 },
+  { dept: "Finance", completion: 79, hours: 9.8, readiness: 65, learners: 148 },
+  { dept: "Operations", completion: 84, hours: 11.5, readiness: 72, learners: 264 },
+  { dept: "HR", completion: 91, hours: 13.1, readiness: 81, learners: 86 },
+  { dept: "Marketing", completion: 71, hours: 8.4, readiness: 58, learners: 112 },
+  { dept: "Strategy", completion: 80, hours: 12.0, readiness: 69, learners: 142 },
+];
+
+export type SkillReadinessBand = {
+  category: Competency["category"];
+  ready: number;       // % at/above target
+  developing: number;  // % one level below
+  gap: number;         // % two+ below
+};
+
+export const skillsReadinessByCategory: SkillReadinessBand[] = [
+  { category: "Leadership", ready: 62, developing: 26, gap: 12 },
+  { category: "Technical", ready: 74, developing: 18, gap: 8 },
+  { category: "Behavioral", ready: 81, developing: 14, gap: 5 },
+  { category: "Strategic", ready: 55, developing: 29, gap: 16 },
+];
+
+export type Course = {
+  id: string;
+  title: string;
+  category: Competency["category"];
+  enrolled: number;
+  completion: number; // %
+  hours: number;      // duration
+  rating: number;     // out of 5
+};
+
+export const topCourses: Course[] = [
+  { id: "co1", title: "Applied AI for People Teams", category: "Technical", enrolled: 412, completion: 76, hours: 6, rating: 4.8 },
+  { id: "co2", title: "Strategic Workforce Planning", category: "Strategic", enrolled: 268, completion: 81, hours: 8, rating: 4.6 },
+  { id: "co3", title: "Coaching for Performance (GROW)", category: "Behavioral", enrolled: 354, completion: 88, hours: 5, rating: 4.7 },
+  { id: "co4", title: "Leading Through Change", category: "Leadership", enrolled: 221, completion: 69, hours: 7, rating: 4.4 },
+  { id: "co5", title: "People Analytics Foundations", category: "Technical", enrolled: 198, completion: 64, hours: 9, rating: 4.5 },
+];
+
+// ============================================================
+// TALENT REVIEW — calibration sessions
+// ============================================================
+
+export type CalibrationSession = {
+  id: string;
+  name: string;
+  scope: string;
+  date: string;
+  facilitator: string;
+  status: "scheduled" | "in_progress" | "completed";
+  participants: number;
+  calibrated: number;   // employees calibrated
+  total: number;        // employees in scope
+  agreements: number;   // rating changes agreed
+};
+
+export const calibrationSessions: CalibrationSession[] = [
+  { id: "cs1", name: "Technology Leadership Review", scope: "Technology · Bands 4–6", date: "Jun 18, 2026", facilitator: "Layla Hassan", status: "scheduled", participants: 6, calibrated: 0, total: 18, agreements: 0 },
+  { id: "cs2", name: "Q2 Org-wide Calibration", scope: "All departments · HiPos", date: "Jun 4, 2026", facilitator: "Norah Al-Mutairi", status: "in_progress", participants: 9, calibrated: 11, total: 24, agreements: 4 },
+  { id: "cs3", name: "Operations Talent Review", scope: "Operations · Bands 3–5", date: "May 22, 2026", facilitator: "Omar Al-Faisal", status: "completed", participants: 5, calibrated: 16, total: 16, agreements: 7 },
+  { id: "cs4", name: "Finance Succession Check", scope: "Finance · Critical roles", date: "May 9, 2026", facilitator: "Noura Alhammadi", status: "completed", participants: 4, calibrated: 9, total: 9, agreements: 3 },
+];

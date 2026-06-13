@@ -25,17 +25,17 @@ export function DepartmentReadinessChart() {
           axisLine={false}
           tickLine={false}
           tick={{ fontSize: 11 }}
-          stroke="#5C5F69"
+          stroke="var(--chart-axis)"
         />
         <YAxis
           axisLine={false}
           tickLine={false}
           tick={{ fontSize: 11 }}
-          stroke="#5C5F69"
+          stroke="var(--chart-axis)"
         />
-        <Tooltip cursor={{ fill: "rgba(255,255,255,0.02)" }} />
-        <Bar dataKey="ready" stackId="a" fill="#7C3AED" radius={[0, 0, 0, 0]} />
-        <Bar dataKey="gap" stackId="a" fill="#1F2228" radius={[3, 3, 0, 0]} />
+        <Tooltip cursor={{ fill: "var(--chart-grid)" }} />
+        <Bar dataKey="ready" stackId="a" fill="var(--chart-1)" radius={[0, 0, 0, 0]} />
+        <Bar dataKey="gap" stackId="a" fill="var(--chart-gap)" radius={[3, 3, 0, 0]} />
       </BarChart>
     </ResponsiveContainer>
   );

@@ -20,12 +20,12 @@ export function LearningTrendChart() {
       >
         <defs>
           <linearGradient id="completionGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#7C3AED" stopOpacity={0.3} />
-            <stop offset="100%" stopColor="#7C3AED" stopOpacity={0} />
+            <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.3} />
+            <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0} />
           </linearGradient>
           <linearGradient id="targetGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#3B82F6" stopOpacity={0.1} />
-            <stop offset="100%" stopColor="#3B82F6" stopOpacity={0} />
+            <stop offset="0%" stopColor="var(--chart-2)" stopOpacity={0.1} />
+            <stop offset="100%" stopColor="var(--chart-2)" stopOpacity={0} />
           </linearGradient>
         </defs>
         <CartesianGrid strokeDasharray="2 4" />
@@ -34,22 +34,22 @@ export function LearningTrendChart() {
           axisLine={false}
           tickLine={false}
           tick={{ fontSize: 11 }}
-          stroke="#5C5F69"
+          stroke="var(--chart-axis)"
         />
         <YAxis
           axisLine={false}
           tickLine={false}
           tick={{ fontSize: 11 }}
-          stroke="#5C5F69"
+          stroke="var(--chart-axis)"
           domain={[50, 100]}
         />
         <Tooltip
-          cursor={{ stroke: "#2A2D35", strokeWidth: 1, strokeDasharray: "4 4" }}
+          cursor={{ stroke: "var(--chart-cursor)", strokeWidth: 1, strokeDasharray: "4 4" }}
         />
         <Area
           type="monotone"
           dataKey="target"
-          stroke="#3B82F6"
+          stroke="var(--chart-2)"
           strokeWidth={1.5}
           strokeDasharray="4 4"
           fill="url(#targetGrad)"
@@ -58,11 +58,11 @@ export function LearningTrendChart() {
         <Area
           type="monotone"
           dataKey="completion"
-          stroke="#7C3AED"
+          stroke="var(--chart-1)"
           strokeWidth={2}
           fill="url(#completionGrad)"
           name="Completion"
-          activeDot={{ r: 4, strokeWidth: 0, fill: "#7C3AED" }}
+          activeDot={{ r: 4, strokeWidth: 0, fill: "var(--chart-1)" }}
         />
       </AreaChart>
     </ResponsiveContainer>

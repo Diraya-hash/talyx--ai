@@ -4,6 +4,7 @@ import { Bell, ChevronDown, Sparkles } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { currentUser } from "@/lib/mock-data";
 import { Button } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 export function Topbar({
   title,
@@ -15,7 +16,7 @@ export function Topbar({
   breadcrumb?: string;
 }) {
   return (
-    <header className="sticky top-0 z-20 border-b border-bg-border bg-bg/80 backdrop-blur-xl">
+    <header className="no-print sticky top-0 z-20 border-b border-bg-border bg-bg/80 backdrop-blur-xl">
       <div className="flex items-center gap-4 px-6 lg:px-8 h-14">
         <div className="min-w-0 flex-1">
           {breadcrumb && (
@@ -44,6 +45,8 @@ export function Topbar({
               ⌘J
             </kbd>
           </Button>
+
+          <ThemeToggle />
 
           <button className="relative inline-flex h-8 w-8 items-center justify-center rounded-md border border-bg-border text-fg-muted hover:bg-bg-surface hover:text-fg transition-colors">
             <Bell className="h-3.5 w-3.5" strokeWidth={1.75} />

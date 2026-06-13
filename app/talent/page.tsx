@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar } from "@/components/ui/avatar";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { employees, talentPools, orgMetrics } from "@/lib/mock-data";
+import { employees, talentPools, orgMetrics, atRiskCount } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
 
 const poolColors = {
@@ -120,7 +120,7 @@ export default function TalentPage() {
         <StatLite label="Total Workforce" value={orgMetrics.headcount.toLocaleString()} icon={Users} />
         <StatLite label="High Potentials" value={orgMetrics.hipo} icon={Award} />
         <StatLite label="Avg Tenure" value={`${orgMetrics.avgTenure}y`} icon={TrendingUp} />
-        <StatLite label="At Risk" value={5} icon={AlertCircle} />
+        <StatLite label="At Risk" value={atRiskCount} icon={AlertCircle} />
       </section>
 
       {/* Employee directory */}
