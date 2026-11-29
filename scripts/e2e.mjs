@@ -1,0 +1,167 @@
+// Browser end-to-end check against a running TALYX server with the demo seed.
+//   BASE_URL=http://localhost:3000 SEED_PASSWORD=... node scripts/e2e.mjs [screenshotDir]
+// Requires Playwright with Chromium available (not a project dependency).
+//
+// Walks one cross-role workflow through the real UI:
+//   employee self-assessment → manager assessment → HR sees it in calibration data
+// and checks Arabic/RTL, dark mode, mobile overflow, and role-based visibility.
+
+import { createRequire } from "node:module";
+import { mkdirSync } from "node:fs";
+
+// Resolved via CommonJS so a globally installed Playwright (NODE_PATH) also works.
+const { chromium } = createRequire(import.meta.url)("playwright");
+
+const BASE = process.env.BASE_URL ?? "http://localhost:3000";
+const PASSWORD = process.env.SEED_PASSWORD ?? "TalyxDemo!2026";
+const OUT = process.argv[2];
+if (OUT) mkdirSync(OUT, { recursive: true });
+
+const results = [];
+const check = (name, ok, detail = "") => {
+  results.push({ name, ok, detail });
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? ` — ${detail}` : ""}`);
+};
+
+const browser = await chromium.launch();
+
+async function session(email, opts = {}) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, ...opts });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await page.goto(`${BASE}/login`);
+  await page.fill('input[name="email"]', email);
+  await page.fill('input[name="password"]', PASSWORD);
+  await Promise.all([page.waitForURL(/\/dashboard/), page.click('button[type="submit"]')]);
+  return { context, page, errors };
+}
+const shot = async (page, name) => OUT && page.screenshot({ path: `${OUT}/${name}.png`, fullPage: false });
+
+try {
+  // 1. Unauthenticated access redirects to sign-in.
+  {
+    const ctx = await browser.newContext();
+    const p = await ctx.newPage();
+    await p.goto(`${BASE}/performance`);
+    check("unauthenticated page redirects to /login", p.url().includes("/login"));
+    await p.fill('input[name="email"]', "reem.al.qahtani@demo.talyx.local");
+    await p.fill('input[name="password"]', "wrong-password");
+    await p.click('button[type="submit"]');
+    await p.waitForSelector('[role="alert"]');
+    check("wrong password shows an error", true);
+    await ctx.close();
+  }
+
+  // 2. Employee: self-assessment through the review form.
+  const emp = await session("reem.al.qahtani@demo.talyx.local");
+  await emp.page.goto(`${BASE}/performance`);
+  await shot(emp.page, "01-employee-performance");
+  const reviewLink = emp.page.locator('a[href^="/performance/reviews/"]').first();
+  const reviewHref = await reviewLink.getAttribute("href");
+  await reviewLink.click();
+  await emp.page.waitForSelector('input[name^="r-"]');
+  const ratingInputs = emp.page.locator('input[name^="r-"]');
+  const n = await ratingInputs.count();
+  for (let i = 0; i < n; i++) await ratingInputs.nth(i).fill("4");
+  await emp.page.fill('textarea[name="comment"]', "Delivered the Site 2 complaint-resolution target.");
+  await emp.page.click('button[type="submit"]');
+  await emp.page.waitForFunction(() => !document.querySelector('input[name^="r-"]'));
+  check("employee submits self-assessment", /self-assessed/i.test(await emp.page.locator("main").innerText()), `${n} ratings`);
+  await shot(emp.page, "02-employee-review-submitted");
+  // Employee cannot open talent or succession data.
+  await emp.page.goto(`${BASE}/succession`);
+  check("employee is restricted from succession", /restricted module/i.test(await emp.page.locator("main").innerText()));
+  const empNav = await emp.page.locator("aside nav").innerText();
+  check("employee navigation hides talent modules", !empNav.includes("Succession") && !empNav.includes("Talent Review"));
+  check("no client errors for employee", emp.errors.length === 0, emp.errors.slice(0, 2).join(" | "));
+  await emp.context.close();
+
+  // 3. Manager: manager assessment of the same review.
+  const mgr = await session("khalid.mansour@demo.talyx.local");
+  await mgr.page.goto(`${BASE}${reviewHref}`);
+  await mgr.page.waitForSelector('input[name^="r-"]');
+  const m = mgr.page.locator('input[name^="r-"]');
+  for (let i = 0, c = await m.count(); i < c; i++) await m.nth(i).fill(i % 2 ? "3" : "4");
+  await mgr.page.click('button[type="submit"]');
+  await mgr.page.waitForFunction(() => !document.querySelector('input[name^="r-"]'));
+  const mgrText = await mgr.page.locator("main").innerText();
+  check("manager submits manager assessment with calculated rating", /manager-assessed/i.test(mgrText) && /calculated rating/i.test(mgrText));
+  await shot(mgr.page, "03-manager-review-submitted");
+  // Manager sees recommendations with evidence on a report's profile.
+  await mgr.page.goto(`${BASE}/people`);
+  await mgr.page.click("text=Omar Al-Dosari");
+  await mgr.page.waitForSelector('[data-testid="recommendations"], main :text("No recommendations right now.")');
+  check("manager sees profile recommendations", true);
+  check("no client errors for manager", mgr.errors.length === 0, mgr.errors.slice(0, 2).join(" | "));
+  await mgr.context.close();
+
+  // 4. HR: intelligence, succession, LNA, Arabic + dark mode.
+  const hr = await session("yousef.al.harbi@demo.talyx.local");
+  await hr.page.goto(`${BASE}/people`);
+  await hr.page.click("text=Khalid Mansour");
+  await hr.page.waitForSelector('[data-testid="recommendations"]');
+  await hr.page.locator("summary", { hasText: "Why this appears" }).first().click();
+  const recText = await hr.page.locator('[data-testid="recommendations"]').innerText();
+  check("HR sees succession-linked recommendation with evidence", /Successor for VP Operations/.test(recText) && /nomination|competency_assessment|development_action/.test(recText));
+  await shot(hr.page, "04-hr-profile-intelligence");
+  await hr.page.goto(`${BASE}/succession`);
+  check("succession lists positions", (await hr.page.locator('[data-testid="succession-position"]').count()) >= 5);
+  await shot(hr.page, "05-hr-succession");
+  await hr.page.goto(`${BASE}/talent-review`);
+  check("9-box renders approved placements", (await hr.page.locator('[data-testid="nine-box"] a').count()) >= 5);
+  await shot(hr.page, "06-hr-talent-review");
+  await hr.page.goto(`${BASE}/lna`);
+  await Promise.all([hr.page.waitForURL(/\/lna\/[0-9a-f-]{36}/), hr.page.click("text=Khalid Mansour: readiness for VP Operations")]);
+  await hr.page.waitForSelector('[data-testid="lna-gap"]');
+  check("LNA detail shows derived gaps", (await hr.page.locator('[data-testid="lna-gap"]').count()) >= 1);
+  await shot(hr.page, "07-hr-lna");
+
+  // Arabic / RTL via the account menu.
+  await hr.page.goto(`${BASE}/dashboard`);
+  await hr.page.click('[data-testid="account-menu"]');
+  await Promise.all([hr.page.waitForFunction(() => document.documentElement.dir === "rtl"), hr.page.click("text=العربية")]);
+  const dir = await hr.page.evaluate(() => document.documentElement.dir);
+  const navAr = await hr.page.locator("aside nav").innerText();
+  check("Arabic switches to RTL with translated navigation", dir === "rtl" && navAr.includes("التعاقب الوظيفي"));
+  const sideBox = await hr.page.locator("aside").boundingBox();
+  check("sidebar moves to the right in RTL", !!sideBox && sideBox.x > 700);
+  await shot(hr.page, "08-hr-dashboard-arabic");
+  await hr.page.goto(`${BASE}/succession`);
+  await shot(hr.page, "09-hr-succession-arabic");
+  // back to English
+  await hr.page.click('[data-testid="account-menu"]');
+  await Promise.all([hr.page.waitForFunction(() => document.documentElement.dir === "ltr"), hr.page.click("text=English")]);
+  check("no client errors for HR", hr.errors.length === 0, hr.errors.slice(0, 2).join(" | "));
+  await hr.context.close();
+
+  // 5. Dark mode + mobile overflow.
+  const dark = await session("yousef.al.harbi@demo.talyx.local", { colorScheme: "dark" });
+  await dark.page.goto(`${BASE}/development?employee=${await dark.page.evaluate(async () => {
+    const r = await fetch("/api/v1/employees");
+    const list = await r.json();
+    return list.find((e) => e.employeeNo === "E003").id;
+  })}`);
+  const isDark = await dark.page.evaluate(() => document.documentElement.classList.contains("dark"));
+  check("dark mode applies from system preference", isDark);
+  await shot(dark.page, "10-hr-idp-dark");
+  await dark.context.close();
+
+  const mobile = await session("layla.hassan@demo.talyx.local", { viewport: { width: 390, height: 844 } });
+  for (const path of ["/dashboard", "/performance", "/people", "/development", "/talent"]) {
+    await mobile.page.goto(`${BASE}${path}`);
+    const overflow = await mobile.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    check(`no horizontal overflow at 390px on ${path}`, overflow <= 1, `overflow ${overflow}px`);
+  }
+  await shot(mobile.page, "11-manager-mobile-talent");
+  await mobile.context.close();
+} catch (err) {
+  check("e2e run completed", false, String(err?.message ?? err));
+} finally {
+  await browser.close();
+}
+
+const failed = results.filter((r) => !r.ok);
+console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
+process.exit(failed.length ? 1 : 0);

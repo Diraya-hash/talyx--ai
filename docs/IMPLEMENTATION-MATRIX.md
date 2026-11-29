@@ -1,0 +1,151 @@
+# TALYX implementation matrix
+
+Status as of the `claude/talyx-enterprise-foundation` branch. "Functional" means backed by
+the database, enforced by server-side permissions, covered by tests, and usable in the UI.
+
+## Phase 0: audit of the starting point (v0.2.0)
+
+| Area | Found | Assessment |
+|---|---|---|
+| Frontend | Next.js 14, 10 pages (dashboard, assistant, talent, talent review, succession, learning, LNA, development, reports) | Visually complete; every figure came from `lib/mock-data.ts` |
+| Backend / database | None | No persistence; actions (status cycling, LNA results) were lost on refresh |
+| Authentication | None | — |
+| Permissions | Client-side role switcher stored in `localStorage` | Not a security boundary: any visitor could select Administrator |
+| Business logic | `lib/lna.ts` mapped every gap to a course; 9-box positions hard-coded | Contradicted "do not prescribe training for every gap" |
+| Bilingual | English only (`lang="en"`, physical left/right CSS) | No Arabic, no RTL |
+| Themes | Light (Draya) / dark / system via `next-themes` | Working: preserved |
+| Tests | None | — |
+| Performance management | Not present | Entire domain missing |
+
+## Current status by domain
+
+### Foundation
+
+| Capability | Status | Where |
+|---|---|---|
+| Organizations, departments, positions, employees (shared records) | Functional | `db/schema.ts`, `server/services/org.ts` |
+| Competency framework (competencies and skills, level descriptors) | Functional (API; UI is read-only) | `org.ts` (`createCompetency`, `setPositionRequirements`) |
+| Position competency requirements | Functional (API; seeded) | `positionCompetencies` |
+| Competency assessments (self / manager / assessment centre / review), history | Functional | Employee profile |
+| Authentication (sessions, scrypt) | Functional | `server/auth/*`, `/login` |
+| RBAC + reporting-line scope + separation of duties | Functional, tested | `server/rbac.ts`, `tests/integration/*` |
+| Audit trail | Functional (all service writes) | `server/audit.ts`, `/audit` |
+| Multi-tenant isolation (`org_id` scoping) | Functional, tested | `tests/integration/security.test.ts` |
+| Arabic / English with RTL | Functional for the shell and every new screen | `lib/i18n/*` |
+| Admin configuration UI (departments, positions, competencies, readiness scale, framework) | **API only** | No screens yet; use `/api/v1` or the seed |
+| User administration / invitations / password reset / SSO | **Not implemented** | Users are created by the seed or directly in the database |
+
+### A. Performance management
+
+| Capability | Status |
+|---|---|
+| Review cycles with configurable scale and goal/competency weighting; stage workflow | Functional |
+| Organization → department → individual goal cascade with alignment rules | Functional |
+| Goal weights validation (review shows a warning when weights do not total 100%) | Functional |
+| KPIs: target, baseline, unit, direction, owner, frequency; periodic actuals; achievement | Functional |
+| Self-assessment, then manager assessment (enforced order and roles) | Functional |
+| Competency-based assessment, feeding the shared competency record | Functional |
+| Manager ratings hidden from the employee until finalization | Functional |
+| Calibration with mandatory reason, adjustment history and audit | Functional |
+| Finalization; cycle cannot close with open reviews | Functional |
+| Continuous feedback (recognition / constructive / request; manager-only visibility) | Functional |
+| Performance improvement plans (objectives, success criteria, support, closure) | Functional (create via API; view and close in UI) |
+| Analytics: completion, mean, distribution, calibration movement | Functional |
+
+### B. Learning needs analysis
+
+| Capability | Status |
+|---|---|
+| Organizational, departmental and individual analyses with approval workflow | Functional |
+| Gap derivation from position requirements, latest assessments, finalized reviews, KPI shortfalls | Functional |
+| Strategic and future capability gaps (analyst-entered, with documented basis) | Functional |
+| Priority scoring (severity × impact × urgency × reach) | Functional; impact and urgency must be confirmed by the analyst (start at 3) |
+| Root-cause analysis: knowledge, skill, behavioural, process, technology, organizational, resource | Functional |
+| Interventions locked until a cause is documented, and they must address a documented cause | Functional, tested (training is refused for process-only causes) |
+| Eight intervention types, including non-training | Functional |
+| Approved individual interventions carried into the IDP | Functional |
+| Consolidated organizational priorities from approved analyses | Functional |
+| Learning program catalogue | Seeded; no catalogue management UI |
+
+### C. Talent management
+
+| Capability | Status |
+|---|---|
+| Configurable 9-box framework: potential criteria and weights, performance and potential thresholds | Functional (publish via API; displayed in UI) |
+| Talent assessment: performance from the finalized review, potential from rated criteria | Functional |
+| Assessments need HR approval by someone other than the assessor | Functional, tested |
+| 9-box from approved assessments only; pending queue | Functional |
+| Talent pools with eligible boxes; nomination needs an approved assessment and a justification; HR decides | Functional |
+| Assessment history per employee | Functional |
+| Critical talent (flight risk, impact of loss) | Captured on assessments; feeds succession risk |
+| Career paths | **Schema only** (`career_paths`); no workflow or UI |
+| Talent analytics beyond grid and pool counts | **Not implemented** |
+
+### D. Succession planning
+
+| Capability | Status |
+|---|---|
+| Position criticality assessment (weighted, history kept) | Functional |
+| Configurable readiness scale (default: ready now, 1–2 years, 3–5 years, not yet ready) | Functional (configure via API) |
+| Many successors per position; many positions per employee | Functional, tested |
+| Nomination with evidence; approval by someone other than the nominator | Functional |
+| Readiness re-assessment with evidence and history | Functional |
+| Successor development gaps against the target position | Functional (feeds IDP proposals and recommendations) |
+| Coverage, vacancy-risk classification with reasons, emergency successors | Functional |
+| Succession analytics (coverage rate, at-risk roles, pending decisions) | Functional |
+
+### E. Individual development plans
+
+| Capability | Status |
+|---|---|
+| Plans with objectives sourced from performance, competency/skill gaps, aspiration, talent, succession, LNA | Functional |
+| Objective proposals generated from current-position and succession gaps | Functional |
+| Actions with objective, description, method, owner, start, due, status, success criteria, completion evidence | Functional; evidence is required to complete |
+| 70-20-10 classification and balance guidance | Functional |
+| Learning program link, milestones, progress, overdue tracking | Functional |
+| Submit → approve (manager or HR, never the subject) → evaluate effectiveness and close | Functional |
+| Manager feedback; return with comments | Functional |
+
+### Intelligence layer
+
+| Capability | Status |
+|---|---|
+| Rule engine over the shared record (`domain/intelligence.ts`): 8 recommendation types | Functional, unit-tested |
+| Every recommendation lists its evidence (record ids + statement) | Functional |
+| Sensitive outcomes flagged "needs human approval"; the engine never writes | Functional |
+| Talent and succession signals hidden from the subject's own view | Functional, tested |
+| Live dashboard metrics from scoped records | Functional |
+| LLM-based assistant | **Not connected.** `/assistant` still shows the scripted prototype, labelled as sample data. Connecting a model needs a provider decision and an API key. |
+
+### Pages still showing sample data (labelled in the UI)
+
+`/learning`, `/reports`, `/assistant`, and the "Illustrative analytics" section of `/dashboard`.
+They carry a visible sample-data banner. Connecting them needs a learning-activity data
+source (LMS completions and hours), which TALYX does not hold today.
+
+## Known gaps and next steps
+
+1. **Admin configuration screens** for competencies, positions and requirements, readiness
+   scale, talent framework and pools (the APIs exist).
+2. **User lifecycle**: invitations, password reset, deactivation UI, SSO (SAML/OIDC). This needs
+   a decision on the identity provider.
+3. **Login rate limiting / lockout** and session revocation UI.
+4. **Recommendation text inside evidence notes** is generated in English. The UI chrome and
+   every system label are bilingual; user-entered text (evidence, rationale) stays in the
+   language it was written in.
+5. **Row-level security in Postgres** as defence in depth (isolation is enforced in the service
+   layer today and covered by tests).
+6. **LMS integration** to replace the remaining sample-data pages.
+7. **Deployment**: the app now needs a server runtime and a Postgres database (`DATABASE_URL`).
+   The previous static-only deployment no longer applies.
+
+## Test coverage
+
+| Suite | Scope |
+|---|---|
+| `tests/unit/domain.test.ts` | Scoring, KPI achievement, workflow order, calibration, LNA priority and root-cause guardrails, 9-box, pool eligibility, criticality, coverage, vacancy risk, 70-20-10, IDP validation |
+| `tests/unit/intelligence.test.ts` | The reference case (strong performer with a leadership gap), approval gating, cause-driven methods, barrier escalation, successor gaps, PIP and overdue rules |
+| `tests/unit/i18n-and-router.test.ts` | Arabic/English key and placeholder parity, no `·` in Arabic, RTL-safe classes, API route matching, permission matrix |
+| `tests/integration/workflows.test.ts` | Full seeded workflows; permissions, visibility, alignment, KPI, LNA, talent, succession, IDP, intelligence and dashboard against Postgres |
+| `tests/integration/security.test.ts` | Tenant isolation, authentication, API boundary (401 / 403 cross-origin / 404 / 422) |
+| `scripts/e2e.mjs` | Browser: login, employee → manager review flow, restricted access, recommendations, 9-box, LNA, Arabic RTL, dark mode, no overflow at 390 px |
