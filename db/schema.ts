@@ -153,6 +153,8 @@ export const actionStatusEnum = pgEnum("action_status", ["not_started", "in_prog
 
 export const approvalStatusEnum = pgEnum("approval_status", ["pending", "approved", "rejected"]);
 export const tokenKindEnum = pgEnum("token_kind", ["invite", "password_reset"]);
+export const reviewSessionStatusEnum = pgEnum("review_session_status", ["planned", "in_progress", "closed"]);
+export const moveTypeEnum = pgEnum("move_type", ["promotion", "lateral", "rotation", "demotion"]);
 export const programTypeEnum = pgEnum("program_type", ["course", "workshop", "elearning", "certification", "development_program"]);
 export const activityTypeEnum = pgEnum("activity_type", ["session", "module", "assignment", "assessment", "coaching", "project"]);
 export const enrollmentStatusEnum = pgEnum("enrollment_status", ["enrolled", "in_progress", "completed", "withdrawn", "failed"]);
@@ -890,6 +892,21 @@ export const talentFrameworks = pgTable("talent_frameworks", {
   createdAt: createdAt(),
 });
 
+/** A calibration meeting where submitted talent assessments are decided together. */
+export const talentReviewSessions = pgTable("talent_review_sessions", {
+  id: id(),
+  orgId: orgId(),
+  name: text("name").notNull(),
+  departmentId: uuid("department_id").references(() => departments.id, { onDelete: "set null" }),
+  cycleId: uuid("cycle_id").references(() => reviewCycles.id, { onDelete: "set null" }),
+  scheduledFor: date("scheduled_for").notNull(),
+  status: reviewSessionStatusEnum("status").notNull().default("planned"),
+  facilitatorUserId: uuid("facilitator_user_id").references(() => users.id, { onDelete: "set null" }),
+  notes: text("notes"),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
 export const talentAssessments = pgTable(
   "talent_assessments",
   {
@@ -906,6 +923,9 @@ export const talentAssessments = pgTable(
     performanceRating: doublePrecision("performance_rating").notNull(),
     sourceReviewId: uuid("source_review_id").references(() => performanceReviews.id, { onDelete: "set null" }),
     criteriaRatings: jsonb("criteria_ratings").$type<Record<string, number>>().notNull(),
+    /** Evidence behind each potential rating, keyed like criteriaRatings. */
+    criteriaEvidence: jsonb("criteria_evidence").$type<Record<string, string>>().notNull().default(sql`'{}'::jsonb`),
+    reviewSessionId: uuid("review_session_id").references((): AnyPgColumn => talentReviewSessions.id, { onDelete: "set null" }),
     potentialScore: doublePrecision("potential_score").notNull(),
     performanceBand: integer("performance_band").notNull(), // 1 low · 2 medium · 3 high
     potentialBand: integer("potential_band").notNull(),
@@ -931,6 +951,7 @@ export const talentPools = pgTable("talent_pools", {
   description: text("description"),
   /** 9-box positions eligible for nomination, e.g. [6, 8, 9]. */
   eligibleBoxes: jsonb("eligible_boxes").$type<number[]>().notNull().default(sql`'[]'::jsonb`),
+  isActive: boolean("is_active").notNull().default(true),
   createdAt: createdAt(),
 });
 
@@ -968,9 +989,34 @@ export const careerPaths = pgTable("career_paths", {
   toPositionId: uuid("to_position_id")
     .notNull()
     .references(() => positions.id, { onDelete: "cascade" }),
+  /** Competency profile is taken from the target position's requirements. */
   typicalYears: doublePrecision("typical_years"),
   notes: text("notes"),
 });
+
+/** Internal mobility history: every position change, with its type and any succession plan it filled. */
+export const employeeMoves = pgTable(
+  "employee_moves",
+  {
+    id: id(),
+    orgId: orgId(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    fromPositionId: uuid("from_position_id").references(() => positions.id, { onDelete: "set null" }),
+    toPositionId: uuid("to_position_id")
+      .notNull()
+      .references(() => positions.id, { onDelete: "restrict" }),
+    moveType: moveTypeEnum("move_type").notNull(),
+    effectiveDate: date("effective_date").notNull(),
+    /** Set when the move filled a position the employee was an approved successor for. */
+    nominationId: uuid("nomination_id").references((): AnyPgColumn => successorNominations.id, { onDelete: "set null" }),
+    notes: text("notes"),
+    recordedBy: uuid("recorded_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => ({ byEmp: index("employee_moves_emp_idx").on(t.orgId, t.employeeId, t.effectiveDate) })
+);
 
 // ---------------------------------------------------------------------------
 // Domain D: Succession planning

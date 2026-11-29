@@ -227,3 +227,29 @@ describe("IDP rules", () => {
     expect(() => assertSubmittable([])).toThrow();
   });
 });
+
+import { assertPotentialEvidence, boxMovement, criticality, poolPipelineRisk, segmentOf } from "@/domain/talent";
+
+describe("talent intelligence rules", () => {
+  it("requires evidence for every criterion", () => {
+    const c = [{ key: "a", label: "Agility", weight: 1 }];
+    expect(() => assertPotentialEvidence(c, {})).toThrow(/Agility/);
+    expect(() => assertPotentialEvidence(c, { a: "Led the new site launch alone." })).not.toThrow();
+  });
+
+  it("segments and tracks movement", () => {
+    expect([9, 8, 6, 5, 1].map(segmentOf)).toEqual(["top_talent", "high_potential", "high_performer", "core", "at_risk"]);
+    expect(boxMovement(null, 5)).toBe("new");
+    expect(boxMovement(5, 9)).toBe("up");
+    expect(boxMovement(9, 6)).toBe("down");
+    expect(boxMovement(5, 5)).toBe("same");
+  });
+
+  it("classifies critical talent and pool risk", () => {
+    expect(criticality({ impactOfLoss: "high", flightRisk: "high" })).toEqual({ critical: true, retentionRisk: "high" });
+    expect(criticality({ impactOfLoss: "medium", flightRisk: "high" }).critical).toBe(false);
+    expect(poolPipelineRisk([]).score).toBe(100);
+    expect(poolPipelineRisk([{ flightRisk: "low", approvedNominations: 1, readyNowNominations: 1 }]).score).toBe(0);
+    expect(poolPipelineRisk([{ flightRisk: "high", approvedNominations: 0, readyNowNominations: 0 }]).score).toBe(100);
+  });
+});

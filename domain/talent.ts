@@ -100,3 +100,52 @@ export function assertPoolEligibility(input: {
     throw new DomainError("justification_required", "A nomination needs a written justification (at least 15 characters).");
   }
 }
+
+/** Every potential rating must carry written evidence: no undocumented high-potential labels. */
+export function assertPotentialEvidence(criteria: PotentialCriterion[], evidence: Record<string, string>): void {
+  const missing = criteria.filter((c) => (evidence[c.key] ?? "").trim().length < 15);
+  if (missing.length) {
+    throw new DomainError("evidence_required", `Add evidence (at least 15 characters) for: ${missing.map((c) => c.label).join(", ")}.`);
+  }
+}
+
+export type Segment = "top_talent" | "high_potential" | "high_performer" | "core" | "at_risk";
+
+/** Talent segment from the 9-box position. */
+export function segmentOf(box: number): Segment {
+  if (box === 9) return "top_talent";
+  if (box === 7 || box === 8) return "high_potential";
+  if (box === 3 || box === 6) return "high_performer";
+  if (box === 1) return "at_risk";
+  return "core";
+}
+
+/** Critical talent: high impact of loss. Retention risk: critical and not low flight risk. */
+export function criticality(a: { impactOfLoss: string; flightRisk: string }) {
+  const critical = a.impactOfLoss === "high";
+  return { critical, retentionRisk: critical && a.flightRisk !== "low" ? (a.flightRisk === "high" ? "high" : "medium") : null };
+}
+
+/** Box movement between two approved assessments, by combined performance + potential band. */
+export function boxMovement(prev: number | null, next: number): "new" | "up" | "down" | "same" {
+  if (prev == null) return "new";
+  const score = (box: number) => ((box - 1) % 3) + Math.floor((box - 1) / 3);
+  const d = score(next) - score(prev);
+  return d > 0 ? "up" : d < 0 ? "down" : prev === next ? "same" : "same";
+}
+
+/**
+ * Succession risk of a talent pool (0–100, higher = riskier). Transparent
+ * components: share of approved members with no approved successor
+ * nomination, share at high flight risk, and share with no ready-now
+ * nomination. An empty pool is maximal risk.
+ */
+export function poolPipelineRisk(members: { flightRisk: string | null; approvedNominations: number; readyNowNominations: number }[]) {
+  if (members.length === 0) return { score: 100, unplaced: 0, highFlight: 0, notReadyNow: 0, size: 0 };
+  const n = members.length;
+  const unplaced = members.filter((m) => m.approvedNominations === 0).length;
+  const highFlight = members.filter((m) => m.flightRisk === "high").length;
+  const notReadyNow = members.filter((m) => m.readyNowNominations === 0).length;
+  const score = Math.round(((unplaced / n) * 0.4 + (highFlight / n) * 0.35 + (notReadyNow / n) * 0.25) * 100);
+  return { score, unplaced, highFlight, notReadyNow, size: n };
+}

@@ -19,6 +19,7 @@ import * as talent from "@/server/services/talent";
 import * as succ from "@/server/services/succession";
 import * as idp from "@/server/services/idp";
 import * as learning from "@/server/services/learning";
+import * as talentIntel from "@/server/services/talent-intel";
 
 export const DEMO_ORG_SLUG = "demo-holding";
 
@@ -128,6 +129,13 @@ const FY25: Record<EmpKey, { goals: [number, number]; comps: Record<string, numb
   hrbp: { goals: [4, 4], comps: { COMM: 4, COLLAB: 5, "LEAD-CHANGE": 3, DATA: 3 } },
   stratdir: { goals: [4, 4], comps: { STRAT: 5, DECIDE: 4, COMM: 5, "LEAD-PEOPLE": 3 } },
   analyst: { goals: [3, 3], comps: { DATA: 3, STRAT: 2, COMM: 3 } },
+};
+
+const CRITERION_EVIDENCE: Record<string, string> = {
+  learning_agility: "Took on unfamiliar scope during the year and was productive within weeks.",
+  drive: "Sets stretching targets unprompted and follows through under pressure.",
+  adaptability: "Handled the 2025 restructuring and site changes with sustained results.",
+  enterprise_view: "Frames decisions in terms of cross-functional and company-level impact.",
 };
 
 export async function seedDemo(db: DB, opts: { password: string }) {
@@ -408,11 +416,21 @@ export async function seedDemo(db: DB, opts: { password: string }) {
   for (const [k, ratings, flight, impact, rationale] of talentInputs) {
     const p = PEOPLE.find((x) => x.key === k)!;
     const assessor = await ctx(p.manager!);
-    const a = await talent.submitTalentAssessment(db, assessor, { employeeId: emp[k], criteriaRatings: ratings, flightRisk: flight, impactOfLoss: impact, rationale });
+    // Evidence per criterion: what the assessor observed, so no rating is undocumented.
+    const criteriaEvidence = Object.fromEntries(
+      Object.entries(ratings).map(([key, r]) => [key, `${CRITERION_EVIDENCE[key]} Rated ${r}/5 for ${PEOPLE.find((x) => x.key === k)!.name}.`])
+    );
+    const a = await talent.submitTalentAssessment(db, assessor, { employeeId: emp[k], criteriaRatings: ratings, criteriaEvidence, flightRisk: flight, impactOfLoss: impact, rationale });
     assessmentOf[k] = a.id;
   }
+  const reviewSession = await talentIntel.createReviewSession(db, hr, {
+    name: "FY2025 Talent Review",
+    scheduledFor: "2026-02-10",
+    notes: "Organization-wide talent review chaired by the CEO; HR facilitates.",
+  });
+  await talentIntel.advanceReviewSession(db, hr, reviewSession.id, {});
   for (const k of ["opsmgr", "sup1", "sup2", "englead", "pm", "finmgr", "analyst", "vpops"] as EmpKey[]) {
-    await talent.decideTalentAssessment(db, k === "vpops" ? admin : hr, assessmentOf[k]!, { decision: "approved", note: "Reviewed in the FY2025 talent review; inputs and rationale accepted." });
+    await talent.decideTalentAssessment(db, k === "vpops" ? admin : hr, assessmentOf[k]!, { decision: "approved", note: "Reviewed in the FY2025 talent review; inputs and rationale accepted.", sessionId: reviewSession.id });
   }
   // Sara's assessment is left pending so the decision queue is real.
 
@@ -468,6 +486,25 @@ export async function seedDemo(db: DB, opts: { password: string }) {
     readinessLevelId: levels.ready_1_2,
     evidence: "Re-assessed after the March 2026 assessment centre: strategy and change at 3; people leadership still the critical gap.",
   });
+
+  // ---------- Career paths and mobility history ----------
+  for (const [from, to, years] of [
+    ["opssup", "opsmgr", 3],
+    ["opsmgr", "vpops", 4],
+    ["vpops", "ceo", 5],
+    ["englead", "cto", 5],
+    ["pm", "cto", 5],
+    ["finmgr", "cfo", 4],
+    ["analyst", "stratdir", 5],
+  ] as const) {
+    await talentIntel.createCareerPath(db, hr, { fromPositionId: pos[from], toPositionId: pos[to], typicalYears: years });
+  }
+  // Historical moves predate TALYX; they are loaded as records rather than replayed.
+  await db.insert(s.employeeMoves).values([
+    { orgId, employeeId: emp.opsmgr, fromPositionId: pos.opssup, toPositionId: pos.opsmgr, moveType: "promotion", effectiveDate: "2023-01-15", notes: "Promoted after leading the Site 2 turnaround.", recordedBy: userOf.hrbp },
+    { orgId, employeeId: emp.vpops, fromPositionId: pos.opsmgr, toPositionId: pos.vpops, moveType: "promotion", effectiveDate: "2021-03-01", notes: "Appointed VP Operations.", recordedBy: userOf.hrbp },
+    { orgId, employeeId: emp.pm, fromPositionId: pos.englead, toPositionId: pos.pm, moveType: "rotation", effectiveDate: "2026-02-01", notes: "Rotation from engineering into product to broaden business exposure.", recordedBy: userOf.hrbp },
+  ]);
 
   // ---------- LNA: individual (manager-led, HR-approved) ----------
   const ind = await lna.createAnalysis(db, layla, { scope: "individual", title: "Khalid Mansour: readiness for VP Operations", employeeId: emp.opsmgr });

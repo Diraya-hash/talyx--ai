@@ -182,6 +182,7 @@ describe("talent and succession decisions", () => {
     const own = await talent.submitTalentAssessment(db, hr, {
       employeeId: reem.id,
       criteriaRatings: { learning_agility: 3, drive: 3, adaptability: 3, enterprise_view: 3 },
+      criteriaEvidence: Object.fromEntries(["learning_agility", "drive", "adaptability", "enterprise_view"].map((k) => [k, `Observed during the 2026 rotation (${k}).`])),
       flightRisk: "low",
       impactOfLoss: "low",
       rationale: "HR-led reassessment after the supervisor rotation programme.",

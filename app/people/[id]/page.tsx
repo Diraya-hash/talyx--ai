@@ -16,6 +16,7 @@ import * as talent from "@/server/services/talent";
 import * as succ from "@/server/services/succession";
 import { employeeRecommendations } from "@/server/services/intelligence";
 import { recommendLearning } from "@/server/services/learning";
+import { careerOptions, listMoves } from "@/server/services/talent-intel";
 import { ApiButton } from "@/components/workflow/api-button";
 import { fmt } from "@/lib/i18n";
 
@@ -26,7 +27,7 @@ export default async function PersonPage({ params }: { params: { id: string } })
   const isSelf = emp.id === ctx.employeeId;
   const sensitive = !isSelf && (isOrgWide(ctx) || ctx.role === "manager");
 
-  const [review, feedback, history, idps, talentHist, nominations, intel, pips, competencies, learningRecs] = await Promise.all([
+  const [review, feedback, history, idps, talentHist, nominations, intel, pips, competencies, learningRecs, options, moves] = await Promise.all([
     perf.latestFinalizedReview(db, ctx.orgId, emp.id),
     perf.listFeedback(db, ctx, emp.id),
     orgSvc.competencyHistory(db, ctx, emp.id),
@@ -37,6 +38,8 @@ export default async function PersonPage({ params }: { params: { id: string } })
     perf.listImprovementPlans(db, ctx, emp.id),
     orgSvc.listCompetencies(db, ctx),
     recommendLearning(db, ctx, emp.id),
+    careerOptions(db, ctx, emp.id),
+    can(ctx, "talent.view") ? listMoves(db, ctx, emp.id) : Promise.resolve([]),
   ]);
   const tp = t.people;
   const openIdp = idps.find((i) => ["draft", "submitted", "active"].includes(i.status));
@@ -278,6 +281,45 @@ export default async function PersonPage({ params }: { params: { id: string } })
             </CardContent>
           </Card>
 
+          {options.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>{t.talentIntel.careerOptions}</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2" data-testid="career-options">
+                {options.map((o) => (
+                  <div key={o.path.id} className="rounded-lg border border-bg-border p-3 text-[12px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-fg">{loc(locale, o.position.title, o.position.titleAr)}</span>
+                      {o.fit != null && <span className="font-mono text-fg-muted">{fmt(t.talentIntel.fit, { pct: formatNumber(locale, o.fit) })}</span>}
+                    </div>
+                    {o.gaps.length > 0 && (
+                      <div className="mt-1 text-fg-muted">
+                        {o.gaps.map((g) => `${loc(locale, g.name, g.nameAr)} ${g.current ?? "—"}/${g.required}`).join(t.dir === "rtl" ? "، " : ", ")}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
+          {moves.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>{t.talentIntel.moves}</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-1.5">
+                {moves.map((m) => (
+                  <div key={m.id} className="text-[12px] text-fg-muted">
+                    <span className="text-fg">{t.talentIntel.moveType[m.moveType]}</span> — {formatDate(locale, m.effectiveDate)}
+                    {m.nominationId && ` — ${t.talentIntel.successionHit}`}
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
           {talentHist && (
             <Card>
               <CardHeader>
@@ -296,7 +338,10 @@ export default async function PersonPage({ params }: { params: { id: string } })
                     <div className="mt-1 text-fg-muted">
                       {t.talent.performance} {formatNumber(locale, a.performanceRating, 2)}, {t.talent.potential} {formatNumber(locale, a.potentialScore, 2)}, {t.talent.flightRisk}: {t.enums.risk[a.flightRisk]}
                     </div>
-                    <div className="mt-1 text-[11px] text-fg-subtle">{formatDate(locale, a.createdAt)}</div>
+                    <div className="mt-1 text-[11px] text-fg-subtle">
+                      {formatDate(locale, a.createdAt)}
+                      {a.movement && ` — ${t.talentIntel.movement[a.movement]}`}
+                    </div>
                   </div>
                 ))}
               </CardContent>

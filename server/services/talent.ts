@@ -3,9 +3,9 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { DB, Executor } from "@/db/client";
-import { departments, employees, positions, reviewCycles, talentAssessments, talentFrameworks, talentPoolMembers, talentPools } from "@/db/schema";
+import { departments, employees, positions, reviewCycles, talentAssessments, talentFrameworks, talentPoolMembers, talentPools, talentReviewSessions } from "@/db/schema";
 import { DomainError } from "@/domain/performance";
-import { assertPoolEligibility, BOX_LABELS, placeOnGrid, validateFramework } from "@/domain/talent";
+import { assertPoolEligibility, assertPotentialEvidence, BOX_LABELS, boxMovement, placeOnGrid, validateFramework } from "@/domain/talent";
 import { audit } from "../audit";
 import type { Ctx } from "../context";
 import { conflict, forbidden } from "../errors";
@@ -58,6 +58,8 @@ export async function publishFramework(db: DB, ctx: Ctx, raw: unknown) {
 export const assessmentInput = z.object({
   employeeId: uuid,
   criteriaRatings: z.record(z.string(), z.number().int().min(1).max(5)),
+  /** Evidence for each criterion, keyed like criteriaRatings. */
+  criteriaEvidence: z.record(z.string(), z.string().trim().max(1000)).default({}),
   flightRisk: z.enum(["low", "medium", "high"]),
   impactOfLoss: z.enum(["low", "medium", "high"]),
   rationale: z.string().trim().min(30).max(4000),
@@ -79,6 +81,7 @@ export async function submitTalentAssessment(db: DB, ctx: Ctx, raw: unknown) {
   // Performance thresholds are defined on a 1–5 scale; normalise other scales.
   const perf = review.scaleMax === 5 ? review.finalRating! : Math.round(((review.finalRating! - 1) / (review.scaleMax - 1)) * 4 * 100 + 100) / 100;
   const placed = placeOnGrid(framework, perf, input.criteriaRatings);
+  assertPotentialEvidence(framework.potentialCriteria, input.criteriaEvidence);
 
   return db.transaction(async (tx) => {
     const [row] = await tx
@@ -91,6 +94,7 @@ export async function submitTalentAssessment(db: DB, ctx: Ctx, raw: unknown) {
         performanceRating: perf,
         sourceReviewId: review.id,
         criteriaRatings: input.criteriaRatings,
+        criteriaEvidence: input.criteriaEvidence,
         ...placed,
         flightRisk: input.flightRisk,
         impactOfLoss: input.impactOfLoss,
@@ -106,15 +110,21 @@ export async function submitTalentAssessment(db: DB, ctx: Ctx, raw: unknown) {
 
 export async function decideTalentAssessment(db: DB, ctx: Ctx, assessmentId: string, raw: unknown) {
   requirePermission(ctx, "talent.decide");
-  const input = z.object({ decision: z.enum(["approved", "rejected"]), note: z.string().trim().min(5).max(2000) }).parse(raw);
+  const input = z
+    .object({ decision: z.enum(["approved", "rejected"]), note: z.string().trim().min(5).max(2000), sessionId: uuid.optional().nullable() })
+    .parse(raw);
   const a = first(await db.select().from(talentAssessments).where(and(eq(talentAssessments.id, assessmentId), eq(talentAssessments.orgId, ctx.orgId))), "Assessment");
+  if (input.sessionId) {
+    const session = first(await db.select().from(talentReviewSessions).where(and(eq(talentReviewSessions.id, input.sessionId), eq(talentReviewSessions.orgId, ctx.orgId))), "Talent review session");
+    if (session.status !== "in_progress") throw conflict("Decisions are recorded while the review session is in progress.");
+  }
   if (a.status !== "submitted") throw conflict("This assessment has already been decided.");
   if (a.employeeId === ctx.employeeId) throw forbidden("You cannot decide your own talent assessment.");
   assertNotSelfApproval(ctx, a.assessedBy);
   return db.transaction(async (tx) => {
     const [row] = await tx
       .update(talentAssessments)
-      .set({ status: input.decision, decidedBy: ctx.userId, decidedAt: new Date(), decisionNote: input.note })
+      .set({ status: input.decision, decidedBy: ctx.userId, decidedAt: new Date(), decisionNote: input.note, reviewSessionId: input.sessionId ?? null })
       .where(eq(talentAssessments.id, assessmentId))
       .returning();
     await audit(tx, ctx, { action: `talent.assessment.${input.decision}`, entityType: "talent_assessment", entityId: assessmentId, before: { status: a.status }, after: { status: input.decision }, reason: input.note });
@@ -156,14 +166,22 @@ export async function talentGrid(db: Executor, ctx: Ctx) {
   };
 }
 
+/** Full assessment history, each approved assessment annotated with its box movement. */
 export async function talentHistory(db: Executor, ctx: Ctx, employeeId: string) {
   requirePermission(ctx, "talent.view");
   await assertEmployeeAccess(db, ctx, employeeId, { allowSelf: false });
-  return db
+  const rows = await db
     .select()
     .from(talentAssessments)
     .where(and(eq(talentAssessments.orgId, ctx.orgId), eq(talentAssessments.employeeId, employeeId)))
-    .orderBy(desc(talentAssessments.createdAt));
+    .orderBy(asc(talentAssessments.createdAt));
+  let prev: number | null = null;
+  const out = rows.map((r) => {
+    const movement = r.status === "approved" ? boxMovement(prev, r.box) : null;
+    if (r.status === "approved") prev = r.box;
+    return { ...r, movement };
+  });
+  return out.reverse();
 }
 
 // ---------- Pools ----------
@@ -244,3 +262,16 @@ export async function decidePoolMember(db: DB, ctx: Ctx, memberId: string, raw: 
   });
 }
 
+
+export const poolUpdateInput = poolInput.partial().extend({ isActive: z.boolean().optional() });
+
+export async function updatePool(db: DB, ctx: Ctx, poolId: string, raw: unknown) {
+  requirePermission(ctx, "pool.manage");
+  const input = poolUpdateInput.parse(raw);
+  const before = first(await db.select().from(talentPools).where(and(eq(talentPools.id, poolId), eq(talentPools.orgId, ctx.orgId))), "Talent pool");
+  return db.transaction(async (tx) => {
+    const [row] = await tx.update(talentPools).set(input).where(eq(talentPools.id, poolId)).returning();
+    await audit(tx, ctx, { action: "pool.update", entityType: "talent_pool", entityId: poolId, before, after: row });
+    return row;
+  });
+}

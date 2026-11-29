@@ -180,6 +180,27 @@ try {
   check("profile shows learning recommendations", (await lhr.page.locator('[data-testid="learning-recommendations"]').innerText()).length > 20);
   await lhr.context.close();
 
+  // 8. Talent intelligence: every tab renders; HR decides inside the review session and closes it.
+  const tal = await session("yousef.al.harbi@demo.talyx.local");
+  for (const tab of ["pools", "assess", "segmentation", "critical", "mobility", "pipeline"]) {
+    await tal.page.goto(`${BASE}/talent?tab=${tab}`);
+    await tal.page.waitForSelector("main nav a");
+  }
+  check("all talent tabs render", tal.errors.length === 0, tal.errors.slice(0, 2).join(" | "));
+  check("pool succession risk is shown", (await tal.page.locator('[data-testid="pool-risk"] > div').count()) === 3);
+  await tal.page.goto(`${BASE}/talent-review`);
+  const sessionCard = tal.page.locator('[data-testid="review-sessions"]');
+  await sessionCard.locator("button", { hasText: "Decide" }).first().click();
+  await sessionCard.locator('select[name="decision"]').selectOption("approved");
+  await sessionCard.locator('textarea[name="note"]').fill("Agreed by the review panel after discussion.");
+  await sessionCard.locator('form button[type="submit"]').click();
+  await tal.page.waitForFunction(() => !document.querySelector('[data-testid="review-sessions"] form'));
+  await sessionCard.locator("button", { hasText: "Close session" }).click();
+  await tal.page.waitForFunction(() => document.querySelector('[data-testid="review-sessions"]')?.textContent?.includes("Closed"));
+  check("HR decides in session and closes it", true);
+  await shot(tal.page, "15-hr-talent-review-session");
+  await tal.context.close();
+
   // 6. Administration: every tab renders; invite a user and accept the invitation in a fresh browser.
   const adm = await session("admin@demo.talyx.local");
   for (const tab of ["organization", "structure", "positions", "competencies", "performance", "talent", "succession", "users"]) {

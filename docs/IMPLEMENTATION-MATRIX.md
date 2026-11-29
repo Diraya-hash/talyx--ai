@@ -32,6 +32,7 @@ the database, enforced by server-side permissions, covered by tests, and usable 
 | Audit trail | Functional (all service writes) | `server/audit.ts`, `/audit` |
 | Multi-tenant isolation (`org_id` scoping) | Functional, tested | `tests/integration/admin.test.ts` | Configuration changes alter behaviour (category types, rating scales, requirements, reporting lines, termination); invitation, reset, deactivation, role change, last-admin guard, password change, lockout |
 | `tests/integration/learning.test.ts` | IDP completion sync, effectiveness, duplicate/capacity/scope rules, evaluation permissions, recommendations with barrier causes, scoped analytics, LNA → programs |
+| `tests/integration/talent-intel.test.ts` | Evidence requirement, review-session workflow and movement, history, segmentation, critical talent, career paths, atomic moves with succession hit, pool pipeline risk |
 | `tests/integration/security.test.ts` |
 | Arabic / English with RTL | Functional for the shell and every new screen | `lib/i18n/*` |
 | Organization settings, departments (hierarchy), employee assignments and status | Functional, admin UI; circular reporting lines rejected; termination deactivates the account | `/admin?tab=organization`, `?tab=structure` |
@@ -85,8 +86,15 @@ the database, enforced by server-side permissions, covered by tests, and usable 
 | Talent pools with eligible boxes; nomination needs an approved assessment and a justification; HR decides | Functional |
 | Assessment history per employee | Functional |
 | Critical talent (flight risk, impact of loss) | Captured on assessments; feeds succession risk |
-| Career paths | **Schema only** (`career_paths`); no workflow or UI |
-| Talent analytics beyond grid and pool counts | **Not implemented** |
+| Career paths (position → position, typical years) and career options with readiness against the next role | Functional (`/talent?tab=mobility`, employee profile) |
+| Talent review sessions: planned → in progress → closed; assessments decided inside a session; cannot close with open assessments | Functional, tested |
+| Potential assessment evidence: written evidence required for every criterion | Functional, tested |
+| Assessment history with box movement (new / up / down / same) | Functional |
+| Talent pool management: edit eligibility, deactivate, remove members (with reason) | Functional |
+| Talent segmentation (top talent, high potential, high performer, core, at risk) overall and by department; 9-box distribution | Functional |
+| Critical talent: high impact of loss, retention risk, ready-now cover for their role, pools, development plan | Functional |
+| Internal mobility: moves recorded atomically with position change; succession "hit" when an approved successor fills the role; mobility analytics | Functional, tested |
+| Pipeline analytics: talent-pool succession risk score (transparent formula) and critical-position readiness buckets | Functional |
 
 ### D. Succession planning
 

@@ -16,6 +16,7 @@ import * as intel from "../services/intelligence";
 import * as cfg from "../services/config";
 import * as usersSvc from "../services/users";
 import * as learn from "../services/learning";
+import * as tint from "../services/talent-intel";
 
 type Handler = (db: DB, ctx: Ctx, params: Record<string, string>, body: unknown, query: URLSearchParams) => Promise<unknown>;
 type Route = { method: "GET" | "POST" | "PATCH"; pattern: string; handler: Handler };
@@ -117,6 +118,21 @@ export const routes: Route[] = [
   { method: "POST", pattern: "talent/pools", handler: (db, c, _p, b) => talent.createPool(db, c, b) },
   { method: "POST", pattern: "talent/pools/:id/nominate", handler: (db, c, p, b) => talent.nominateToPool(db, c, p.id, b) },
   { method: "POST", pattern: "talent/pool-members/:id/decide", handler: (db, c, p, b) => talent.decidePoolMember(db, c, p.id, b) },
+
+  { method: "PATCH", pattern: "talent/pools/:id", handler: (db, c, p, b) => talent.updatePool(db, c, p.id, b) },
+  { method: "GET", pattern: "talent/sessions", handler: (db, c) => tint.listReviewSessions(db, c) },
+  { method: "POST", pattern: "talent/sessions", handler: (db, c, _p, b) => tint.createReviewSession(db, c, b) },
+  { method: "POST", pattern: "talent/sessions/:id/advance", handler: (db, c, p, b) => tint.advanceReviewSession(db, c, p.id, b) },
+  { method: "GET", pattern: "talent/segmentation", handler: (db, c) => tint.talentSegmentation(db, c) },
+  { method: "GET", pattern: "talent/critical", handler: (db, c) => tint.criticalTalent(db, c) },
+  { method: "GET", pattern: "talent/pipeline", handler: async (db, c) => ({ pools: await tint.poolPipeline(db, c), positions: await tint.positionPipeline(db, c) }) },
+  { method: "GET", pattern: "career-paths", handler: (db, c) => tint.listCareerPaths(db, c) },
+  { method: "POST", pattern: "career-paths", handler: (db, c, _p, b) => tint.createCareerPath(db, c, b) },
+  { method: "POST", pattern: "career-paths/:id/delete", handler: (db, c, p) => tint.deleteCareerPath(db, c, p.id) },
+  { method: "GET", pattern: "employees/:id/career-options", handler: (db, c, p) => tint.careerOptions(db, c, p.id) },
+  { method: "GET", pattern: "moves", handler: (db, c, _p, _b, q) => tint.listMoves(db, c, q.get("employeeId") ?? undefined) },
+  { method: "POST", pattern: "moves", handler: (db, c, _p, b) => tint.recordMove(db, c, b) },
+  { method: "GET", pattern: "talent/mobility", handler: (db, c) => tint.mobilityAnalytics(db, c) },
 
   // Succession
   { method: "GET", pattern: "succession", handler: (db, c) => succ.successionOverview(db, c) },
