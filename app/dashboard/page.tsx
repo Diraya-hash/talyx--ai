@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { AppShell } from "@/components/layout/app-shell";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { EmptyState, SampleDataBanner, Stat, StatusBadge } from "@/components/ui/status";
-import { LegacyDashboard } from "@/components/dashboard/legacy-dashboard";
+import { EmptyState, Stat, StatusBadge } from "@/components/ui/status";
+import { ReportBanner, ReportTable } from "@/components/workflow/report-table";
+import { reportCatalog, runReport } from "@/server/services/reports";
+import { getOrganization } from "@/server/services/users";
 import { fmt, formatNumber, loc } from "@/lib/i18n";
 import { pageContext } from "@/server/page";
 import { orgOverview } from "@/server/services/insights";
@@ -12,6 +14,12 @@ export default async function DashboardPage() {
   const o = await orgOverview(db, ctx);
   const td = t.dashboard;
   const completion = o.reviews.total ? Math.round((o.reviews.finalized / o.reviews.total) * 100) : null;
+  // Real report snapshots the viewer is allowed to see.
+  const allowed = new Set(reportCatalog(ctx).map((c) => c.key));
+  const snapshots = await Promise.all(
+    ["performance_distribution", "talent_distribution", "learning_participation", "positions_without_successors"].filter((k) => allowed.has(k)).map((k) => runReport(db, ctx, k))
+  );
+  const org = await getOrganization(db, ctx);
 
   return (
     <AppShell title={td.title} subtitle={td.subtitle}>
@@ -19,6 +27,9 @@ export default async function DashboardPage() {
         <div className="mb-4">
           <h2 className="text-2xl font-semibold tracking-tight text-fg">{td.liveTitle}</h2>
           <p className="mt-1 text-[13px] text-fg-muted">{td.liveSubtitle}</p>
+        </div>
+        <div className="mb-4">
+          <ReportBanner report={{ demo: org.isDemo, generatedAt: new Date().toISOString(), scope: ctx.role === "admin" || ctx.role === "hrbp" ? "organization" : "team" }} t={t} locale={locale} />
         </div>
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
           <Stat label={td.headcount} value={formatNumber(locale, o.headcount)} />
@@ -83,9 +94,26 @@ export default async function DashboardPage() {
         )}
       </section>
 
-      <h2 className="mb-3 text-[14px] font-semibold text-fg">{td.legacy}</h2>
-      <SampleDataBanner title={t.common.sampleDataTitle} body={t.common.sampleDataBody} />
-      <LegacyDashboard />
+      {snapshots.length > 0 && (
+        <section className="grid gap-6 lg:grid-cols-2" data-testid="report-snapshots">
+          {snapshots.map((r) => (
+            <Card key={r.key} className="min-w-0">
+              <CardHeader>
+                <div>
+                  <CardTitle>{(t.reportsLive.titles as Record<string, string>)[r.key]}</CardTitle>
+                  <CardDescription>{(t.reportsLive.descriptions as Record<string, string>)[r.key]}</CardDescription>
+                </div>
+                <Link href={`/reports?r=${r.key}`} className="shrink-0 text-[12px] text-accent-fg hover:text-accent">
+                  {t.reportsLive.open}
+                </Link>
+              </CardHeader>
+              <CardContent>
+                <ReportTable report={{ ...r, rows: r.rows.slice(0, 6) }} t={t} locale={locale} />
+              </CardContent>
+            </Card>
+          ))}
+        </section>
+      )}
     </AppShell>
   );
 }

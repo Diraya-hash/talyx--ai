@@ -142,7 +142,7 @@ export async function seedDemo(db: DB, opts: { password: string }) {
   const passwordHash = await hashPassword(opts.password);
 
   // ---------- Structure ----------
-  const [o] = await db.insert(s.organizations).values({ name: "Demo Holding Co.", slug: DEMO_ORG_SLUG }).returning();
+  const [o] = await db.insert(s.organizations).values({ name: "Demo Holding Co.", slug: DEMO_ORG_SLUG, isDemo: true }).returning();
   const orgId = o.id;
 
   const dept: Record<string, string> = {};

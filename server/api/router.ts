@@ -17,11 +17,16 @@ import * as cfg from "../services/config";
 import * as usersSvc from "../services/users";
 import * as learn from "../services/learning";
 import * as tint from "../services/talent-intel";
+import * as reports from "../services/reports";
 
 type Handler = (db: DB, ctx: Ctx, params: Record<string, string>, body: unknown, query: URLSearchParams) => Promise<unknown>;
 type Route = { method: "GET" | "POST" | "PATCH"; pattern: string; handler: Handler };
 
 export const routes: Route[] = [
+  // Reports (Priority 4)
+  { method: "GET", pattern: "reports", handler: async (_db, c) => reports.reportCatalog(c) },
+  { method: "GET", pattern: "reports/run", handler: (db, c, _p, _b, q) => reports.runReport(db, c, q.get("key") ?? "") },
+
   // Foundation
   { method: "GET", pattern: "employees", handler: (db, c) => orgSvc.listEmployees(db, c) },
   { method: "POST", pattern: "employees", handler: (db, c, _p, b) => orgSvc.createEmployee(db, c, b) },

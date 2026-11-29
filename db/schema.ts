@@ -169,6 +169,8 @@ export const organizations = pgTable("organizations", {
   name: text("name").notNull(),
   slug: text("slug").notNull().unique(),
   defaultLocale: text("default_locale").notNull().default("en"),
+  /** Demonstration tenant: reports and dashboards label every figure as demo data. */
+  isDemo: boolean("is_demo").notNull().default(false),
   createdAt: createdAt(),
 });
 

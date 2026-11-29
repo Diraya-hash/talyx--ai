@@ -33,6 +33,7 @@ the database, enforced by server-side permissions, covered by tests, and usable 
 | Multi-tenant isolation (`org_id` scoping) | Functional, tested | `tests/integration/admin.test.ts` | Configuration changes alter behaviour (category types, rating scales, requirements, reporting lines, termination); invitation, reset, deactivation, role change, last-admin guard, password change, lockout |
 | `tests/integration/learning.test.ts` | IDP completion sync, effectiveness, duplicate/capacity/scope rules, evaluation permissions, recommendations with barrier causes, scoped analytics, LNA → programs |
 | `tests/integration/talent-intel.test.ts` | Evidence requirement, review-session workflow and movement, history, segmentation, critical talent, career paths, atomic moves with succession hit, pool pipeline risk |
+| `tests/integration/reports.test.ts` | All reports run for HR; manager catalogue and scope; figures match records; demo/live labelling; CSV format with bilingual names |
 | `tests/integration/security.test.ts` |
 | Arabic / English with RTL | Functional for the shell and every new screen | `lib/i18n/*` |
 | Organization settings, departments (hierarchy), employee assignments and status | Functional, admin UI; circular reporting lines rejected; termination deactivates the account | `/admin?tab=organization`, `?tab=structure` |
@@ -149,12 +150,28 @@ the database, enforced by server-side permissions, covered by tests, and usable 
 | Live dashboard metrics from scoped records | Functional |
 | LLM-based assistant | **Not connected.** `/assistant` still shows the scripted prototype, labelled as sample data. Connecting a model needs a provider decision and an API key. |
 
+### Reports and analytics (Phase 2, increment 4)
+
+24 database-driven reports in `/reports`, each computed through the same scoped services as
+the screens (managers see their reporting line; HR-only data stays HR-only), each
+downloadable as CSV (`/api/reports/<key>`), bilingual.
+
+| Domain | Reports |
+|---|---|
+| Performance | Performance distribution, goal achievement, KPI performance, review completion, performance trends |
+| LNA | Organizational capability gaps, departmental needs, root-cause distribution, intervention recommendations (incl. unaddressed), priority development needs |
+| Talent | Talent distribution, 9-box distribution, talent pool composition, high-potential assessment (with evidence count), talent movement |
+| Succession | Critical position coverage, successor readiness, vacancy risk, positions without successors, succession pipeline |
+| Development | IDP completion, development actions (70-20-10), learning participation, development effectiveness |
+
+**Real vs demonstration data.** Organizations carry an `is_demo` flag (set by the seed). Every
+report, its CSV header and the dashboard show "Demonstration data" for a demo tenant and
+"Live data from TALYX records" otherwise. The dashboard's former illustrative charts were
+removed and replaced by report snapshots.
+
 ### Pages still showing sample data (labelled in the UI)
 
-`/reports`, `/assistant`, and the "Illustrative analytics" section of `/dashboard`.
-(`/learning` is now fully functional.)
-They carry a visible sample-data banner. Connecting them needs a learning-activity data
-source (LMS completions and hours), which TALYX does not hold today.
+`/assistant` only (replaced in increment 5).
 
 ## Known gaps and next steps
 

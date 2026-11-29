@@ -201,6 +201,33 @@ try {
   await shot(tal.page, "15-hr-talent-review-session");
   await tal.context.close();
 
+  // 9. Reports: every report renders with real data and a data label; CSV downloads; dashboard snapshots.
+  const rep = await session("yousef.al.harbi@demo.talyx.local");
+  await rep.page.goto(`${BASE}/reports`);
+  const reportLinks = await rep.page.locator('main nav a[href^="/reports?r="]').evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+  let rendered = 0;
+  for (const href of reportLinks) {
+    await rep.page.goto(`${BASE}${href}`);
+    await rep.page.waitForSelector('[data-testid="demo-data"], [data-testid="live-data"]');
+    rendered++;
+  }
+  check("every report renders with a data label", rendered === reportLinks.length && rendered >= 20, `${rendered} reports`);
+  check("no client errors on reports", rep.errors.length === 0, rep.errors.slice(0, 2).join(" | "));
+  const csv = await rep.page.evaluate(async () => (await fetch("/api/reports/critical_coverage")).text());
+  check("CSV export downloads", csv.includes("DEMONSTRATION DATA") && csv.split("\n").length > 3);
+  await rep.page.goto(`${BASE}/reports?r=vacancy_risk`);
+  await shot(rep.page, "16-hr-report-vacancy-risk");
+  await rep.page.goto(`${BASE}/dashboard`);
+  check("dashboard labels demo data and shows report snapshots", (await rep.page.locator('[data-testid="demo-data"]').count()) >= 1 && (await rep.page.locator('[data-testid="report-snapshots"] table').count()) >= 3);
+  await rep.page.click('[data-testid="account-menu"]');
+  await Promise.all([rep.page.waitForFunction(() => document.documentElement.dir === "rtl"), rep.page.click("text=العربية")]);
+  await rep.page.goto(`${BASE}/reports?r=talent_distribution`);
+  check("reports render in Arabic", (await rep.page.locator("main").innerText()).includes("توزيع المواهب"));
+  await shot(rep.page, "17-hr-report-arabic");
+  await rep.page.click('[data-testid="account-menu"]');
+  await Promise.all([rep.page.waitForFunction(() => document.documentElement.dir === "ltr"), rep.page.click("text=English")]);
+  await rep.context.close();
+
   // 6. Administration: every tab renders; invite a user and accept the invitation in a fresh browser.
   const adm = await session("admin@demo.talyx.local");
   for (const tab of ["organization", "structure", "positions", "competencies", "performance", "talent", "succession", "users"]) {
