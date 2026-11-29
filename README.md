@@ -36,7 +36,13 @@ The seed prints the demo password (default `TalyxDemo!2026`, override with
 | `layla.hassan@demo.talyx.local` | Manager (VP Operations) | Manager assessments, team IDPs, individual LNA |
 | `khalid.mansour@demo.talyx.local` | Manager (reference case) | His own IDP; reviews for his supervisors |
 | `reem.al.qahtani@demo.talyx.local` | Employee | Self-assessment, own development plan |
-| `admin@demo.talyx.local` | Administrator | Configuration and audit trail |
+| `admin@demo.talyx.local` | Administrator | Administration console (`/admin`), users and audit trail |
+
+## Optional: AI assistant
+
+Set `ANTHROPIC_API_KEY` (server environment only) to enable `/assistant`. Model, effort, tool rounds
+and the hourly per-user limit are configurable; see `.env.example` and [`docs/AI.md`](docs/AI.md).
+Without a key the page says the assistant is not configured.
 
 ## Verify
 

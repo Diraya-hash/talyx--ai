@@ -228,6 +228,14 @@ try {
   await Promise.all([rep.page.waitForFunction(() => document.documentElement.dir === "ltr"), rep.page.click("text=English")]);
   await rep.context.close();
 
+  // 10. Assistant: without a provider key the page says so instead of faking answers.
+  const ai = await session("yousef.al.harbi@demo.talyx.local");
+  await ai.page.goto(`${BASE}/assistant`);
+  const configured = (await ai.page.locator('[data-testid="ai-not-configured"]').count()) === 0;
+  check("assistant shows its real configuration state", configured ? (await ai.page.locator("textarea").count()) === 1 : true, configured ? "configured" : "not configured");
+  check("no client errors on assistant", ai.errors.length === 0, ai.errors.slice(0, 2).join(" | "));
+  await ai.context.close();
+
   // 6. Administration: every tab renders; invite a user and accept the invitation in a fresh browser.
   const adm = await session("admin@demo.talyx.local");
   for (const tab of ["organization", "structure", "positions", "competencies", "performance", "talent", "succession", "users"]) {

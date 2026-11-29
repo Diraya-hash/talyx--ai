@@ -18,11 +18,15 @@ import * as usersSvc from "../services/users";
 import * as learn from "../services/learning";
 import * as tint from "../services/talent-intel";
 import * as reports from "../services/reports";
+import { askAssistantAudited } from "../ai/assistant";
 
 type Handler = (db: DB, ctx: Ctx, params: Record<string, string>, body: unknown, query: URLSearchParams) => Promise<unknown>;
 type Route = { method: "GET" | "POST" | "PATCH"; pattern: string; handler: Handler };
 
 export const routes: Route[] = [
+  // AI assistant (Priority 5)
+  { method: "POST", pattern: "assistant/ask", handler: (db, c, _p, b) => askAssistantAudited(db, c, b) },
+
   // Reports (Priority 4)
   { method: "GET", pattern: "reports", handler: async (_db, c) => reports.reportCatalog(c) },
   { method: "GET", pattern: "reports/run", handler: (db, c, _p, _b, q) => reports.runReport(db, c, q.get("key") ?? "") },

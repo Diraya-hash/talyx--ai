@@ -34,6 +34,7 @@ the database, enforced by server-side permissions, covered by tests, and usable 
 | `tests/integration/learning.test.ts` | IDP completion sync, effectiveness, duplicate/capacity/scope rules, evaluation permissions, recommendations with barrier causes, scoped analytics, LNA → programs |
 | `tests/integration/talent-intel.test.ts` | Evidence requirement, review-session workflow and movement, history, segmentation, critical talent, career paths, atomic moves with succession hit, pool pipeline risk |
 | `tests/integration/reports.test.ts` | All reports run for HR; manager catalogue and scope; figures match records; demo/live labelling; CSV format with bilingual names |
+| `tests/integration/assistant.test.ts` | Assistant loop with a scripted model: request shape, role-filtered tools, scoped tool output, citation verification, forced human review, refusal/invalid/not-configured/rate-limit |
 | `tests/integration/security.test.ts` |
 | Arabic / English with RTL | Functional for the shell and every new screen | `lib/i18n/*` |
 | Organization settings, departments (hierarchy), employee assignments and status | Functional, admin UI; circular reporting lines rejected; termination deactivates the account | `/admin?tab=organization`, `?tab=structure` |
@@ -148,7 +149,7 @@ the database, enforced by server-side permissions, covered by tests, and usable 
 | Sensitive outcomes flagged "needs human approval"; the engine never writes | Functional |
 | Talent and succession signals hidden from the subject's own view | Functional, tested |
 | Live dashboard metrics from scoped records | Functional |
-| LLM-based assistant | **Not connected.** `/assistant` still shows the scripted prototype, labelled as sample data. Connecting a model needs a provider decision and an API key. |
+| LLM assistant (Claude via `@anthropic-ai/sdk`, server-side): role-filtered read-only tools over the scoped services, data / inference / recommendation separation, verified source references, forced human review for talent/succession, audit, hourly limit | Functional when `ANTHROPIC_API_KEY` is set; loop tested with a scripted model. **Answer quality against a live model not yet evaluated** (needs a key and an eval set). See `docs/AI.md` |
 
 ### Reports and analytics (Phase 2, increment 4)
 
@@ -169,9 +170,9 @@ report, its CSV header and the dashboard show "Demonstration data" for a demo te
 "Live data from TALYX records" otherwise. The dashboard's former illustrative charts were
 removed and replaced by report snapshots.
 
-### Pages still showing sample data (labelled in the UI)
+### Pages still showing sample data
 
-`/assistant` only (replaced in increment 5).
+None. Every page reads persisted records; the demo tenant is labelled as demonstration data.
 
 ## Known gaps and next steps
 
