@@ -6,7 +6,7 @@ import { sameOrigin } from "@/server/api/router";
 
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
-  const token = cookies().get(SESSION_COOKIE)?.value;
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (token) await logout(getDb(), token);
   const res = NextResponse.json({ ok: true });
   res.cookies.delete(SESSION_COOKIE);

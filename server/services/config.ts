@@ -25,7 +25,7 @@ import { audit } from "../audit";
 import type { Ctx } from "../context";
 import { conflict } from "../errors";
 import { requirePermission } from "../rbac";
-import { first, getOrgEmployee, positionOf } from "./shared";
+import { assertRefs, first, getOrgEmployee, positionOf } from "./shared";
 
 const uuid = z.string().uuid();
 const categoryType = z.enum(["leadership", "technical", "behavioral", "strategic", "functional"]);
@@ -108,7 +108,7 @@ export const competencyUpdateInput = z.object({
   categoryId: uuid.optional(),
   kind: z.enum(["competency", "skill"]).optional(),
   isActive: z.boolean().optional(),
-  levelDescriptors: z.record(z.enum(["1", "2", "3", "4", "5"]), z.string().max(500)).optional().nullable(),
+  levelDescriptors: z.partialRecord(z.enum(["1", "2", "3", "4", "5"]), z.string().max(500)).optional().nullable(),
 });
 
 export async function resolveCategoryType(db: Executor, ctx: Ctx, categoryId: string) {
@@ -236,11 +236,11 @@ export async function updateDepartment(db: DB, ctx: Ctx, id: string, raw: unknow
   const input = departmentUpdateInput.parse(raw);
   const before = first(await db.select().from(departments).where(and(eq(departments.id, id), eq(departments.orgId, ctx.orgId))), "Department");
   if (input.parentId) {
-    first(await db.select({ id: departments.id }).from(departments).where(and(eq(departments.id, input.parentId), eq(departments.orgId, ctx.orgId))), "Parent department");
+    await assertRefs(db, ctx, { department: input.parentId });
     await assertNoCycle(db, "departments", id, input.parentId);
   }
   return db.transaction(async (tx) => {
-    const [row] = await tx.update(departments).set(input).where(eq(departments.id, id)).returning();
+    const [row] = await tx.update(departments).set(input).where(and(eq(departments.id, id), eq(departments.orgId, ctx.orgId))).returning();
     await audit(tx, ctx, { action: "config.department.update", entityType: "department", entityId: id, before, after: row });
     return row;
   });
@@ -259,16 +259,14 @@ export async function updatePosition(db: DB, ctx: Ctx, id: string, raw: unknown)
   requirePermission(ctx, "org.configure");
   const input = positionUpdateInput.parse(raw);
   const before = await positionOf(db, ctx.orgId, id);
-  if (input.reportsToPositionId) {
-    await positionOf(db, ctx.orgId, input.reportsToPositionId);
-    await assertNoCycle(db, "positions", id, input.reportsToPositionId);
-  }
+  await assertRefs(db, ctx, { department: input.departmentId, position: input.reportsToPositionId });
+  if (input.reportsToPositionId) await assertNoCycle(db, "positions", id, input.reportsToPositionId);
   if (input.isActive === false) {
     const holders = await db.select({ id: employees.id }).from(employees).where(and(eq(employees.positionId, id), eq(employees.status, "active")));
     if (holders.length) throw conflict("Reassign the incumbent before deactivating this position.");
   }
   return db.transaction(async (tx) => {
-    const [row] = await tx.update(positions).set(input).where(eq(positions.id, id)).returning();
+    const [row] = await tx.update(positions).set(input).where(and(eq(positions.id, id), eq(positions.orgId, ctx.orgId))).returning();
     await audit(tx, ctx, { action: "config.position.update", entityType: "position", entityId: id, before, after: row });
     return row;
   });
@@ -294,13 +292,10 @@ export async function updateEmployee(db: DB, ctx: Ctx, id: string, raw: unknown)
   requirePermission(ctx, "org.configure");
   const input = employeeUpdateInput.parse(raw);
   const before = await getOrgEmployee(db, ctx, id);
-  if (input.managerId) {
-    await getOrgEmployee(db, ctx, input.managerId);
-    await assertNoCycle(db, "employees", id, input.managerId);
-  }
-  if (input.positionId) await positionOf(db, ctx.orgId, input.positionId);
+  await assertRefs(db, ctx, { department: input.departmentId, position: input.positionId, employee: input.managerId });
+  if (input.managerId) await assertNoCycle(db, "employees", id, input.managerId);
   return db.transaction(async (tx) => {
-    const [row] = await tx.update(employees).set({ ...input, updatedAt: new Date() }).where(eq(employees.id, id)).returning();
+    const [row] = await tx.update(employees).set({ ...input, updatedAt: new Date() }).where(and(eq(employees.id, id), eq(employees.orgId, ctx.orgId))).returning();
     if (input.status === "terminated" && before.status !== "terminated") {
       const linked = await tx.select({ userId: memberships.userId }).from(memberships).where(and(eq(memberships.orgId, ctx.orgId), eq(memberships.employeeId, id)));
       const ids = linked.map((l) => l.userId);

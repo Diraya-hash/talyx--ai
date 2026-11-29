@@ -17,7 +17,7 @@ import { audit } from "../audit";
 import type { Ctx } from "../context";
 import { forbidden } from "../errors";
 import { assertEmployeeAccess, requirePermission, visibleEmployeeIds } from "../rbac";
-import { getOrgEmployee, positionFit, positionOf } from "./shared";
+import { assertRefs, getOrgEmployee, positionFit, positionOf } from "./shared";
 import { resolveCategoryType } from "./config";
 
 const uuid = z.string().uuid();
@@ -38,6 +38,7 @@ export const departmentInput = z.object({
 export async function createDepartment(db: DB, ctx: Ctx, raw: unknown) {
   requirePermission(ctx, "org.configure");
   const input = departmentInput.parse(raw);
+  await assertRefs(db, ctx, { department: input.parentId });
   return db.transaction(async (tx) => {
     const [row] = await tx.insert(departments).values({ ...input, orgId: ctx.orgId }).returning();
     await audit(tx, ctx, { action: "department.create", entityType: "department", entityId: row.id, after: row });
@@ -80,6 +81,7 @@ export const positionInput = z.object({
 export async function createPosition(db: DB, ctx: Ctx, raw: unknown) {
   requirePermission(ctx, "org.configure");
   const input = positionInput.parse(raw);
+  await assertRefs(db, ctx, { department: input.departmentId, position: input.reportsToPositionId });
   return db.transaction(async (tx) => {
     const [row] = await tx.insert(positions).values({ ...input, orgId: ctx.orgId }).returning();
     await audit(tx, ctx, { action: "position.create", entityType: "position", entityId: row.id, after: row });
@@ -96,6 +98,7 @@ export async function setPositionRequirements(db: DB, ctx: Ctx, positionId: stri
   requirePermission(ctx, "org.configure");
   const { requirements } = requirementsInput.parse(raw);
   await positionOf(db, ctx.orgId, positionId);
+  await assertRefs(db, ctx, { competency: requirements.map((r) => r.competencyId) });
   return db.transaction(async (tx) => {
     const before = await tx.select().from(positionCompetencies).where(eq(positionCompetencies.positionId, positionId));
     await tx.delete(positionCompetencies).where(eq(positionCompetencies.positionId, positionId));
@@ -177,7 +180,7 @@ export const employeeInput = z.object({
 export async function createEmployee(db: DB, ctx: Ctx, raw: unknown) {
   requirePermission(ctx, "org.configure");
   const input = employeeInput.parse(raw);
-  if (input.managerId) await getOrgEmployee(db, ctx, input.managerId);
+  await assertRefs(db, ctx, { department: input.departmentId, position: input.positionId, employee: input.managerId });
   return db.transaction(async (tx) => {
     const [row] = await tx.insert(employees).values({ ...input, orgId: ctx.orgId }).returning();
     await audit(tx, ctx, { action: "employee.create", entityType: "employee", entityId: row.id, after: row });
@@ -226,7 +229,7 @@ export const competencyInput = z.object({
   name: z.string().trim().min(2).max(120),
   nameAr: z.string().trim().max(120).optional().nullable(),
   description: z.string().trim().max(1000).optional().nullable(),
-  levelDescriptors: z.record(z.enum(["1", "2", "3", "4", "5"]), z.string().max(500)).optional().nullable(),
+  levelDescriptors: z.partialRecord(z.enum(["1", "2", "3", "4", "5"]), z.string().max(500)).optional().nullable(),
 });
 
 export async function createCompetency(db: DB, ctx: Ctx, raw: unknown) {

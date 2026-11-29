@@ -17,7 +17,8 @@ const TABS = ["mine", "team", "catalog", "paths", "effectiveness"] as const;
 type Tab = (typeof TABS)[number];
 type P = { db: DB; ctx: Ctx; t: Dictionary; locale: Locale };
 
-export default async function LearningPage({ searchParams }: { searchParams: { tab?: string } }) {
+export default async function LearningPage(props: { searchParams: Promise<{ tab?: string }> }) {
+  const searchParams = await props.searchParams;
   const { ctx, db, t, locale } = await pageContext();
   const tl = t.learning;
   const tabs = TABS.filter((k) => (k === "team" || k === "effectiveness" ? can(ctx, "learning.analytics") : k === "mine" ? !!ctx.employeeId : true));

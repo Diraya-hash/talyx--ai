@@ -34,7 +34,7 @@ import type { Ctx } from "../context";
 import { conflict, forbidden } from "../errors";
 import { assertEmployeeAccess, can, isOrgWide, requirePermission, visibleEmployeeIds } from "../rbac";
 import { employeeNominations } from "./succession";
-import { first, getOrgEmployee, latestCompetencyLevels, positionFit } from "./shared";
+import { assertRefs, assertSourceRef, first, getOrgEmployee, latestCompetencyLevels, positionFit } from "./shared";
 
 const uuid = z.string().uuid();
 const ACTIVE: ("enrolled" | "in_progress")[] = ["enrolled", "in_progress"];
@@ -77,7 +77,7 @@ export async function listPrograms(db: Executor, ctx: Ctx) {
 export async function createProgram(db: DB, ctx: Ctx, raw: unknown) {
   requirePermission(ctx, "learning.manage");
   const input = programInput.parse(raw);
-  if (input.competencyId) first(await db.select({ id: competencies.id }).from(competencies).where(and(eq(competencies.id, input.competencyId), eq(competencies.orgId, ctx.orgId))), "Competency");
+  await assertRefs(db, ctx, { competency: input.competencyId });
   return db.transaction(async (tx) => {
     const [row] = await tx.insert(learningPrograms).values({ ...input, orgId: ctx.orgId }).returning();
     await audit(tx, ctx, { action: "learning.program.create", entityType: "learning_program", entityId: row.id, after: row });
@@ -89,8 +89,9 @@ export async function updateProgram(db: DB, ctx: Ctx, id: string, raw: unknown) 
   requirePermission(ctx, "learning.manage");
   const input = programInput.partial().extend({ isActive: z.boolean().optional() }).parse(raw);
   const before = await loadProgram(db, ctx, id);
+  await assertRefs(db, ctx, { competency: input.competencyId });
   return db.transaction(async (tx) => {
-    const [row] = await tx.update(learningPrograms).set(input).where(eq(learningPrograms.id, id)).returning();
+    const [row] = await tx.update(learningPrograms).set(input).where(and(eq(learningPrograms.id, id), eq(learningPrograms.orgId, ctx.orgId))).returning();
     await audit(tx, ctx, { action: "learning.program.update", entityType: "learning_program", entityId: id, before, after: row });
     return row;
   });
@@ -153,6 +154,7 @@ export async function createPath(db: DB, ctx: Ctx, raw: unknown) {
   const { programIds, ...input } = pathInput.parse(normalizePathBody(raw));
   const progs = await db.select({ id: learningPrograms.id }).from(learningPrograms).where(and(eq(learningPrograms.orgId, ctx.orgId), inArray(learningPrograms.id, programIds)));
   if (progs.length !== new Set(programIds).size) throw new DomainError("invalid_program", "Every program in a path must exist in this organization.");
+  await assertRefs(db, ctx, { competency: input.competencyId, position: input.targetPositionId });
   return db.transaction(async (tx) => {
     const [path] = await tx.insert(learningPaths).values({ ...input, orgId: ctx.orgId }).returning();
     await tx.insert(learningPathItems).values([...new Set(programIds)].map((programId, i) => ({ pathId: path.id, programId, orgId: ctx.orgId, sequence: i + 1 })));
@@ -187,6 +189,8 @@ export async function enroll(db: DB, ctx: Ctx, raw: unknown) {
   }
   const program = await loadProgram(db, ctx, input.programId);
   if (!program.isActive) throw conflict("This program is not open for enrollment.");
+  await assertRefs(db, ctx, { learningPath: input.pathId });
+  await assertSourceRef(db, ctx, "enrollment", input.source, input.sourceRef);
   const active = await db
     .select({ id: enrollments.id, employeeId: enrollments.employeeId })
     .from(enrollments)
@@ -226,6 +230,8 @@ export async function enroll(db: DB, ctx: Ctx, raw: unknown) {
 /** Enroll in every program of a path that the employee is not already in. */
 export async function enrollPath(db: DB, ctx: Ctx, pathId: string, raw: unknown) {
   const { employeeId, source } = z.object({ employeeId: uuid, source: enrollInput.shape.source }).parse(raw);
+  requirePermission(ctx, "learning.enroll");
+  await assertEmployeeAccess(db, ctx, employeeId);
   const path = first(await db.select().from(learningPaths).where(and(eq(learningPaths.id, pathId), eq(learningPaths.orgId, ctx.orgId))), "Learning path");
   const items = await db.select().from(learningPathItems).where(eq(learningPathItems.pathId, path.id)).orderBy(asc(learningPathItems.sequence));
   const mine = await db.select({ programId: enrollments.programId }).from(enrollments).where(and(eq(enrollments.employeeId, employeeId), inArray(enrollments.status, [...ACTIVE, "completed"])));
@@ -326,6 +332,7 @@ export async function evaluate(db: DB, ctx: Ctx, enrollmentId: string, raw: unkn
   const input = evaluationInput.parse(raw);
   const e = await loadEnrollment(db, ctx, enrollmentId);
   if (e.status !== "completed") throw conflict("Evaluate after completion.");
+  await assertRefs(db, ctx, { kpi: input.kpiId });
   const isLearner = e.employeeId === ctx.employeeId;
   if (input.level === 1) {
     if (!isLearner) throw forbidden("Reaction is rated by the learner.");

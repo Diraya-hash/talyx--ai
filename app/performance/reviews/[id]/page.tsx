@@ -10,7 +10,8 @@ import { pageContext, tryRead } from "@/server/page";
 import * as perf from "@/server/services/performance";
 import { RatingForm } from "./rating-form";
 
-export default async function ReviewPage({ params }: { params: { id: string } }) {
+export default async function ReviewPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const { ctx, db, t, locale } = await pageContext();
   const data = await tryRead(() => perf.getReview(db, ctx, params.id));
   if (!data) notFound();

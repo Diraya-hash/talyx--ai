@@ -5,9 +5,9 @@ import { SESSION_COOKIE } from "@/server/auth/session";
 
 export const dynamic = "force-dynamic";
 
-type Params = { params: { path: string[] } };
+type Params = { params: Promise<{ path: string[] }> };
 
-const handle = (req: Request, { params }: Params) =>
-  dispatch(getDb(), req, params.path, cookies().get(SESSION_COOKIE)?.value);
+const handle = async (req: Request, props: Params) =>
+  dispatch(getDb(), req, (await props.params).path, (await cookies()).get(SESSION_COOKIE)?.value);
 
 export { handle as GET, handle as POST, handle as PATCH };

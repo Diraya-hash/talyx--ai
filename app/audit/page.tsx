@@ -5,7 +5,8 @@ import { formatDate } from "@/lib/i18n";
 import { can, pageContext } from "@/server/page";
 import { listAudit } from "@/server/services/org";
 
-export default async function AuditPage({ searchParams }: { searchParams: { entityType?: string } }) {
+export default async function AuditPage(props: { searchParams: Promise<{ entityType?: string }> }) {
+  const searchParams = await props.searchParams;
   const { ctx, db, t, locale } = await pageContext();
   const ta = t.audit;
   if (!can(ctx, "audit.view")) {

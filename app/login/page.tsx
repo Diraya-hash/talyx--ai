@@ -5,7 +5,7 @@ import { LoginForm } from "./login-form";
 
 export default async function LoginPage() {
   if (await getCtx()) redirect("/dashboard");
-  const t = getDictionary(getLocale());
+  const t = getDictionary(await getLocale());
   return (
     <main className="min-h-screen flex items-center justify-center px-4 bg-bg">
       <div className="w-full max-w-sm">

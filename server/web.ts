@@ -13,10 +13,11 @@ export const LOCALE_COOKIE = "talyx-locale";
 
 /** The signed-in caller for this request, or null. Cached per request. */
 export const getCtx = cache(async (): Promise<Ctx | null> => {
-  const token = cookies().get(SESSION_COOKIE)?.value;
+  const jar = await cookies();
+  const token = jar.get(SESSION_COOKIE)?.value;
   const ctx = await resolveSession(getDb(), token);
   if (!ctx) return null;
-  const locale = cookies().get(LOCALE_COOKIE)?.value;
+  const locale = jar.get(LOCALE_COOKIE)?.value;
   return { ...ctx, locale: locale === "ar" ? "ar" : locale === "en" ? "en" : ctx.locale };
 });
 
@@ -27,6 +28,6 @@ export async function requireCtx(): Promise<Ctx> {
   return ctx;
 }
 
-export function getLocale(): "en" | "ar" {
-  return cookies().get(LOCALE_COOKIE)?.value === "ar" ? "ar" : "en";
+export async function getLocale(): Promise<"en" | "ar"> {
+  return (await cookies()).get(LOCALE_COOKIE)?.value === "ar" ? "ar" : "en";
 }

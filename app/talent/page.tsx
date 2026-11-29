@@ -19,7 +19,8 @@ const TABS = ["pools", "assess", "segmentation", "critical", "mobility", "pipeli
 type Tab = (typeof TABS)[number];
 type P = { db: DB; ctx: Ctx; t: Dictionary; locale: Locale };
 
-export default async function TalentPage({ searchParams }: { searchParams: { tab?: string } }) {
+export default async function TalentPage(props: { searchParams: Promise<{ tab?: string }> }) {
+  const searchParams = await props.searchParams;
   const { ctx, db, t, locale } = await pageContext();
   const tt = t.talent;
   if (!can(ctx, "talent.view")) {

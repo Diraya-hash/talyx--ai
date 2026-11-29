@@ -7,9 +7,10 @@ import { runReport, toCsv } from "@/server/services/reports";
 export const dynamic = "force-dynamic";
 
 /** CSV export of a report, with the same permissions and scope as the screen. */
-export async function GET(_req: Request, { params }: { params: { key: string } }) {
+export async function GET(_req: Request, props: { params: Promise<{ key: string }> }) {
+  const params = await props.params;
   const db = getDb();
-  const ctx = await resolveSession(db, cookies().get(SESSION_COOKIE)?.value);
+  const ctx = await resolveSession(db, (await cookies()).get(SESSION_COOKIE)?.value);
   if (!ctx) return new Response("Sign in to continue.", { status: 401 });
   try {
     const report = await runReport(db, ctx, params.key);

@@ -36,7 +36,7 @@ import { audit } from "../audit";
 import type { Ctx } from "../context";
 import { conflict, forbidden } from "../errors";
 import { assertEmployeeAccess, can, isOrgWide, requirePermission, visibleEmployeeIds } from "../rbac";
-import { first, getOrgEmployee } from "./shared";
+import { assertRefs, first, getOrgEmployee, invalidReference } from "./shared";
 import { scaleForCycle } from "./config";
 
 const uuid = z.string().uuid();
@@ -179,6 +179,7 @@ export async function createGoal(db: DB, ctx: Ctx, raw: unknown) {
       const me = ctx.employeeId ? await getOrgEmployee(db, ctx, ctx.employeeId) : null;
       if (me?.departmentId !== input.departmentId) throw forbidden("Managers can only set goals for their own department.");
     }
+    await assertRefs(db, ctx, { department: input.departmentId });
     input.employeeId = null;
   } else {
     requirePermission(ctx, "goal.manage_individual");
@@ -266,7 +267,7 @@ export async function createKpi(db: DB, ctx: Ctx, raw: unknown) {
   if (goal.level === "organization") requirePermission(ctx, "goal.manage_org");
   else if (goal.level === "department") requirePermission(ctx, "goal.manage_department");
   else await assertEmployeeAccess(db, ctx, goal.employeeId!);
-  if (input.ownerEmployeeId) await getOrgEmployee(db, ctx, input.ownerEmployeeId);
+  await assertRefs(db, ctx, { employee: input.ownerEmployeeId });
   return db.transaction(async (tx) => {
     const [row] = await tx
       .insert(kpis)
@@ -657,6 +658,7 @@ export async function giveFeedback(db: DB, ctx: Ctx, raw: unknown) {
   if (!ctx.employeeId) throw forbidden("Your account is not linked to an employee record.");
   if (input.toEmployeeId === ctx.employeeId) throw new DomainError("self_feedback", "You cannot give feedback to yourself.");
   await getOrgEmployee(db, ctx, input.toEmployeeId);
+  await assertRefs(db, ctx, { competency: input.competencyId });
   return db.transaction(async (tx) => {
     const [row] = await tx.insert(feedback).values({ ...input, orgId: ctx.orgId, fromEmployeeId: ctx.employeeId }).returning();
     await audit(tx, ctx, { action: "feedback.give", entityType: "employee", entityId: input.toEmployeeId, after: { id: row.id, type: row.type } });
@@ -738,6 +740,14 @@ export async function createImprovementPlan(db: DB, ctx: Ctx, raw: unknown) {
     .from(improvementPlans)
     .where(and(eq(improvementPlans.employeeId, input.employeeId), inArray(improvementPlans.status, ["draft", "active"])));
   if (open.length) throw conflict("This employee already has an open improvement plan.");
+  if (input.reviewId) {
+    // The linked review must be this employee's, in this organization.
+    const [review] = await db
+      .select({ id: performanceReviews.id })
+      .from(performanceReviews)
+      .where(and(eq(performanceReviews.id, input.reviewId), eq(performanceReviews.orgId, ctx.orgId), eq(performanceReviews.employeeId, input.employeeId)));
+    if (!review) throw invalidReference();
+  }
   return db.transaction(async (tx) => {
     const [plan] = await tx
       .insert(improvementPlans)

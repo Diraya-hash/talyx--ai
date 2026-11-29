@@ -33,7 +33,7 @@ import { audit } from "../audit";
 import type { Ctx } from "../context";
 import { conflict, forbidden } from "../errors";
 import { assertEmployeeAccess, can, requirePermission } from "../rbac";
-import { first, getOrgEmployee, positionFit, todayISO } from "./shared";
+import { assertRefs, assertSourceRef, first, getOrgEmployee, positionFit, todayISO } from "./shared";
 
 const uuid = z.string().uuid();
 
@@ -172,6 +172,8 @@ export async function addObjective(db: DB, ctx: Ctx, idpId: string, raw: unknown
   if (input.currentLevel && input.targetLevel && input.targetLevel <= input.currentLevel) {
     throw new DomainError("invalid_objective", "The target level must be above the current level.");
   }
+  await assertRefs(db, ctx, { competency: input.competencyId });
+  await assertSourceRef(db, ctx, "idp", input.source, input.sourceRef);
   return db.transaction(async (tx) => {
     const [row] = await tx.insert(idpObjectives).values({ ...input, idpId, orgId: ctx.orgId }).returning();
     await audit(tx, ctx, { action: "idp.objective.add", entityType: "idp", entityId: idpId, after: row });
@@ -254,7 +256,7 @@ export async function addAction(db: DB, ctx: Ctx, idpId: string, raw: unknown) {
   const idp = await loadIdp(db, ctx, idpId);
   assertPlanEditable(idp);
   first(await db.select().from(idpObjectives).where(and(eq(idpObjectives.id, input.objectiveId), eq(idpObjectives.idpId, idpId))), "Objective");
-  if (input.ownerEmployeeId) await getOrgEmployee(db, ctx, input.ownerEmployeeId);
+  await assertRefs(db, ctx, { employee: input.ownerEmployeeId, learningProgram: input.learningProgramId });
   return db.transaction(async (tx) => {
     const [row] = await tx
       .insert(developmentActions)

@@ -10,7 +10,8 @@ import { cn } from "@/lib/utils";
 
 const DOMAINS: Domain[] = ["performance", "lna", "talent", "succession", "development"];
 
-export default async function ReportsPage({ searchParams }: { searchParams: { r?: string } }) {
+export default async function ReportsPage(props: { searchParams: Promise<{ r?: string }> }) {
+  const searchParams = await props.searchParams;
   const { ctx, db, t, locale } = await pageContext();
   const tr = t.reportsLive;
   const catalog = reportCatalog(ctx);

@@ -36,6 +36,13 @@
       "when": 1795955464487,
       "tag": "0004_demo_flag",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795971255405,
+      "tag": "0005_security_hardening",
+      "breakpoints": true
     }
   ]
 }

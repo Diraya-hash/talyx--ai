@@ -11,18 +11,14 @@ export function mailConfigured(): boolean {
 
 export async function sendMail(mail: Mail): Promise<{ delivered: boolean }> {
   if (process.env.NODE_ENV !== "production") {
+    // Development only: the link is printed so a developer can follow it.
     console.info(`[mail:dev] to=${mail.to} subject="${mail.subject}"\n${mail.text}`);
   } else {
-    console.warn(`[mail] no transport configured; message to ${mail.to} was not sent`);
+    // No recipient or body in production logs: they can hold personal data and one-time links.
+    console.warn(`[mail] no transport configured; "${mail.subject}" was not sent`);
   }
   return { delivered: false };
 }
 
-/** Client IP and user agent for rate limiting and session records (first X-Forwarded-For hop). */
-export function requestMeta(req: Request) {
-  const fwd = req.headers.get("x-forwarded-for");
-  return {
-    ip: (fwd ? fwd.split(",")[0] : req.headers.get("x-real-ip"))?.trim() || null,
-    userAgent: req.headers.get("user-agent"),
-  };
-}
+/** @deprecated Import from server/net.ts. Kept so existing imports keep working. */
+export { requestMeta } from "./net";

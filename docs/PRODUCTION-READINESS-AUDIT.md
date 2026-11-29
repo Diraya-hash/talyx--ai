@@ -293,3 +293,75 @@ TALYX is a functioning, tested application whose core workflows genuinely run on
 
 - The audit used a separate database, `talyx_audit` (fresh migrations + demo seed + a second probe organization). The development database `talyx_dev` and the repository's application code were not modified. `talyx_audit` can be dropped at any time.
 - Probe scripts were run from a temporary scratch directory outside the repository and are not committed.
+
+---
+
+## Remediation: Phase 2.6 Security (2026-11-29)
+
+Remediation of the security findings above, on branch `claude/talyx-enterprise-foundation` (not merged into `main`). Architecture and rationale: `docs/SECURITY-REMEDIATION.md`. The findings above are kept as originally written, as the audit record.
+
+### Findings addressed
+
+| ID | Original | Status after remediation | Summary |
+|---|---|---|---|
+| C-1 / D-5 | FAIL / High | **CLOSED** | All 13 audited cross-organization writes, plus the further paths found during remediation (SECURITY-REMEDIATION §1.3–1.4), now validate every client-supplied reference against `ctx.orgId`. Foreign and non-existent ids give an identical `422 invalid_reference` (employees: `404`). |
+| C-2 | FAIL / High | **CLOSED** | Next 15.5.29, drizzle-orm 0.45.4, zod 4.6.7, postcss 8.5.34; production dependencies: 0 advisories. |
+| C-3 | PASS WITH CONDITIONS / Medium | **Unchanged, decision recorded** | RLS evaluated and deferred; the required changes are documented (SECURITY-REMEDIATION §1.5). |
+| C-4 | NEEDS IMPROVEMENT / Medium | **CLOSED** | Device-aware lockout (a known device is locked only by its own failures); forwarded headers trusted only through `TALYX_TRUSTED_PROXY_HOPS`. |
+| C-5 | NEEDS IMPROVEMENT / Low | **CLOSED** | Anonymous resets no longer revoke issued links; 3 per user per hour; atomic single use; completing a link revokes all others. |
+| C-6 | NEEDS IMPROVEMENT / Low | **PARTIALLY CLOSED** | HSTS in production. CSP `'unsafe-inline'` remains (documented). |
+| C-7 | NEEDS IMPROVEMENT / Medium | **CLOSED for the application** | `audit_logs` is append-only via a database trigger; sign-in and sign-out are audited; error logs are redacted. Retention policy still undefined; failed AI calls (F-4) out of scope. |
+| C-8 | PASS WITH CONDITIONS / Low | **CLOSED** | Idle timeout (default 120 minutes); `purgeExpired()` runs on sign-in and via `npm run db:maintenance`. |
+
+### Files and functions changed
+
+- **Tenancy:** `server/services/shared.ts` (new `assertRefs`, `assertSourceRef`, `invalidReference`); `server/rbac.ts:assertEmployeeAccess` (org membership checked for every role). Reference checks added in `org.ts` (`createDepartment`, `createPosition`, `createEmployee`, `setPositionRequirements`), `config.ts` (`updateDepartment`, `updatePosition`, `updateEmployee`, plus `org_id` in UPDATE predicates), `performance.ts` (`createGoal`, `createKpi`, `giveFeedback`, `createImprovementPlan`), `lna.ts` (`createAnalysis`, `addGap`, `carryInterventionToIdp`), `idp.ts` (`addObjective`, `addAction`), `learning.ts` (`createProgram`, `updateProgram`, `createPath`, `enroll`, `enrollPath`, `evaluate`), `talent-intel.ts` (`createReviewSession`), `talent.ts` (`nominateToPool`).
+- **Authentication:** `server/auth/session.ts` (`isLockedOut`, `login`, `logout`, `resolveSession` idle timeout, `issueToken` `revokeExisting` option, `revokeAllTokens`, `recentSelfServiceResets`, `purgeExpired`, `recordAuthEvent`, `rememberDevice`); new `server/net.ts` (`trustedClientIp`, `requestMeta`); new `server/auth/device.ts`; `server/services/users.ts` (`requestPasswordReset`, `completeToken`, `changeMyPassword`); `app/api/auth/login` and `app/api/auth/token` routes (device cookie); new `scripts/maintenance.ts` with npm script `db:maintenance`.
+- **Audit and headers:** migration `db/migrations/0005_security_hardening.sql` (`login_attempts.device_hash` and index; `audit_logs_append_only` trigger); `db/schema.ts`; new `security-headers.js` used by `next.config.js`; `server/errors.ts` (`redactForLog`); `server/mail.ts`.
+- **Framework upgrade:** async `cookies()`, `params` and `searchParams` in `server/web.ts`, 3 route handlers and 17 pages and handlers under `app/`; zod 4 `z.partialRecord` for `levelDescriptors` in `org.ts` and `config.ts`. No screen layout, copy or styling changed.
+
+### Tests added
+
+| File | Tests | Covers |
+|---|---|---|
+| `tests/integration/tenancy-writes.test.ts` (new) | 19 | Each of the 13 audited operations: same-organization create or update succeeds; foreign reference refused; row count unchanged; updated record byte-identical after refusal; error body contains no foreign id or name; error identical to the one for a random UUID. Also: polymorphic `sourceRef`, org-wide role vs foreign employee (`createIdp`, `enroll`, `enrollPath`, `createImprovementPlan`, `nominateToPool`), `setPositionRequirements`, `updateProgram`, `addAction`, the HTTP API body, and the read-side directory leak. |
+| `tests/integration/auth-hardening.test.ts` (new) | 20 | Trusted-proxy IP (spoofed entries ignored); attacker cannot lock the user's known device; known device locked by its own failures; identical lock for unknown accounts; per-IP limit only with a trusted IP; device id stored hashed; anonymous resets do not revoke admin links and are capped; completion revokes all links; single use; expiry; admin re-issue replaces; idle timeout; purge job; sign-in/out audit without secrets; admin actions audited; UPDATE/DELETE on `audit_logs` refused (SQLSTATE 42501) with history intact; actor set-null still allowed; no audit write route; HSTS production-only; existing headers kept. |
+| `tests/unit/i18n-and-router.test.ts` (1 appended) | 1 | Error-log redaction drops SQL parameters. |
+
+No existing test was changed or removed. The 13 tenancy regressions were also run against the pre-fix service code, where all 19 failed, which shows they detect the vulnerability.
+
+### Results
+
+| Check | Baseline (audit) | After remediation |
+|---|---|---|
+| `tsc --noEmit` | pass | **pass** |
+| Unit + integration (vitest) | 121 / 121 | **161 / 161** (13 files) |
+| Browser suite (`scripts/e2e.mjs`, production build on scratch DB `talyx_audit`) | 41 / 41 | **41 / 41**, re-run after a fresh reseed: 41 / 41 |
+| `next build` | pass (Next 14.2.5) | **pass** (Next 15.5.29) |
+| `drizzle-kit generate` drift check | no changes | **no changes** |
+| `npm audit --omit=dev` | 1 critical, 5 high | **0 vulnerabilities** |
+| `npm audit` (full tree) | 3 critical, 7 high, 9 moderate | **0 critical, 0 high, 4 moderate** (dev-only, one esbuild advisory via drizzle-kit) |
+| Original 13-attack probe, re-run unchanged | 13 ACCEPTED; read leak YES | **13 rejected** ("A referenced record does not exist."); read leak **no** |
+| HSTS on production server (`curl -I`) | absent | `max-age=63072000; includeSubDomains` |
+| Development database `talyx_dev` | not touched | **not touched** (still 5 applied migrations; apply `0005` with `npm run db:migrate`) |
+
+### Dependency upgrades
+
+`next` 14.2.5 → 15.5.29 (React 18.3.1 kept); `drizzle-orm` 0.36.4 → 0.45.4; `drizzle-kit` 0.28.1 → 0.31.11; `zod` 3.23.8 → 4.6.7; `postcss` → 8.5.34 (direct + npm `overrides`, replacing the copy pinned inside Next); `vitest` 2.1 → 5.1.2 with `vite` 7.3.8; `@types/node` 20 → 22 (matches the Node 22 runtime). The lockfile was regenerated. Remaining advisory: GHSA-67mh-4wv8-2f99 (moderate, esbuild dev server) via `drizzle-kit → @esbuild-kit/esm-loader`. Dev-only, no server is started, and npm's only fix is a downgrade. Accepted.
+
+### RLS decision
+
+**Deferred.** The app runs on one shared `postgres-js` pool and one role (the table owner). Reads run outside transactions, and 85 transactions are opened from inside services. Pre-authentication paths and maintenance jobs must cross organizations, and AI requests are long-lived. A session-level setting would leak across pooled connections. A safe design needs a request-scoped transaction with `SET LOCAL app.org_id`, a separate non-owner application role, an admin `BYPASSRLS` role, `FORCE ROW LEVEL SECURITY`, and AI calls made outside the transaction. These are documented in `docs/SECURITY-REMEDIATION.md` §1.5 as required changes.
+
+### Remaining risks
+
+1. No database-level tenant isolation (RLS deferred); the service layer is the only line of defence, now tested for writes.
+2. During an active password-guessing attack, a user's *new* devices are locked for up to 15 minutes. Known devices and admin reset links still work.
+3. The per-IP limit is inactive until `TALYX_TRUSTED_PROXY_HOPS` is configured for the deployment.
+4. CSP still allows `'unsafe-inline'` scripts.
+5. The append-only trigger does not stop a table owner or `TRUNCATE`; production must use a non-owner application role without `TRUNCATE`. Audit retention is undefined.
+6. Not in this phase's scope and still open: AI safeguards F-1 to F-6, operations items (H: CI, backups, monitoring, health check), email delivery, and business-logic items E-1, E-3 and E-4.
+
+### Updated verdict
+
+**READY FOR STAGING**, and suitable for internet-reachable staging now that the dependency blocker (I-2) and the cross-tenant write blocker (I-1) are closed. Production still requires items 3–5 and 7 of section I (AI safeguards, operations, email and provisioning). For multi-tenant SaaS it should also adopt RLS or composite tenant keys.

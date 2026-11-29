@@ -233,7 +233,7 @@ export async function nominateToPool(db: DB, ctx: Ctx, poolId: string, raw: unkn
   const [assessment] = await db
     .select()
     .from(talentAssessments)
-    .where(and(eq(talentAssessments.employeeId, input.employeeId), eq(talentAssessments.status, "approved")))
+    .where(and(eq(talentAssessments.orgId, ctx.orgId), eq(talentAssessments.employeeId, input.employeeId), eq(talentAssessments.status, "approved")))
     .orderBy(desc(talentAssessments.createdAt))
     .limit(1);
   if (!assessment) throw new DomainError("assessment_not_approved", "Pool nominations require an approved talent assessment.");

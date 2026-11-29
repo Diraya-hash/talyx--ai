@@ -20,7 +20,8 @@ import { careerOptions, listMoves } from "@/server/services/talent-intel";
 import { ApiButton } from "@/components/workflow/api-button";
 import { fmt } from "@/lib/i18n";
 
-export default async function PersonPage({ params }: { params: { id: string } }) {
+export default async function PersonPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const { ctx, db, t, locale } = await pageContext();
   const emp = await tryRead(() => orgSvc.getEmployee(db, ctx, params.id));
   if (!emp) notFound();

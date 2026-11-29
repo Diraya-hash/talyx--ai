@@ -16,7 +16,8 @@ import { listEnrollments } from "@/server/services/learning";
 const METHODS = ["stretch_assignment", "job_rotation", "on_the_job_project", "coaching", "mentoring", "peer_learning", "formal_learning", "certification"] as const;
 const STATUSES = ["not_started", "in_progress", "completed", "blocked", "cancelled"] as const;
 
-export default async function DevelopmentPage({ searchParams }: { searchParams: { employee?: string } }) {
+export default async function DevelopmentPage(props: { searchParams: Promise<{ employee?: string }> }) {
+  const searchParams = await props.searchParams;
   const { ctx, db, t, locale } = await pageContext();
   const td = t.development;
   const employeeId = searchParams.employee ?? ctx.employeeId;

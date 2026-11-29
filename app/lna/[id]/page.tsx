@@ -22,7 +22,8 @@ const INTERVENTIONS = [
   "organizational_intervention",
 ] as const;
 
-export default async function LnaDetailPage({ params }: { params: { id: string } }) {
+export default async function LnaDetailPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const { ctx, db, t, locale } = await pageContext();
   const data = await tryRead(() => lna.getAnalysis(db, ctx, params.id));
   if (!data) notFound();

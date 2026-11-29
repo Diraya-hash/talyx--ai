@@ -6,11 +6,12 @@
 //    whole organization; managers see themselves and their reporting line
 //    (direct and indirect); employees see only themselves.
 
-import { sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
+import { employees } from "@/db/schema";
 import type { Executor } from "@/db/client";
 import type { Role } from "@/lib/roles";
 import type { Ctx } from "./context";
-import { forbidden } from "./errors";
+import { forbidden, notFound } from "./errors";
 
 export const PERMISSIONS = {
   "org.configure": ["admin"],
@@ -106,6 +107,14 @@ export async function assertEmployeeAccess(
     if (allowSelf) return;
     throw forbidden("You cannot perform this action on your own record.");
   }
+  // Membership first: an employee of another organization is indistinguishable
+  // from one that does not exist, for every role (including org-wide roles).
+  const [inOrg] = await db
+    .select({ id: employees.id })
+    .from(employees)
+    .where(and(eq(employees.id, employeeId), eq(employees.orgId, ctx.orgId)))
+    .limit(1);
+  if (!inOrg) throw notFound("Employee");
   if (isOrgWide(ctx)) return;
   if (ctx.role === "manager") {
     const line = await reportingLineIds(db, ctx);

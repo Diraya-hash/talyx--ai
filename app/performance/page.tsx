@@ -11,7 +11,8 @@ import * as perf from "@/server/services/performance";
 import { listDepartments, listEmployees } from "@/server/services/org";
 import { cn } from "@/lib/utils";
 
-export default async function PerformancePage({ searchParams }: { searchParams: { cycle?: string } }) {
+export default async function PerformancePage(props: { searchParams: Promise<{ cycle?: string }> }) {
+  const searchParams = await props.searchParams;
   const { ctx, db, t, locale } = await pageContext();
   const cycles = await perf.listCycles(db, ctx);
   const cycle =

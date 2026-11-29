@@ -228,11 +228,14 @@ export const loginAttempts = pgTable(
     id: id(),
     email: text("email").notNull(),
     ip: text("ip"),
+    /** SHA-256 of the browser's device cookie, so known devices are not locked out by others' failures. */
+    deviceHash: text("device_hash"),
     success: boolean("success").notNull(),
     createdAt: createdAt(),
   },
   (t) => ({
     byEmail: index("login_attempts_email_idx").on(t.email, t.createdAt),
+    byEmailDevice: index("login_attempts_email_device_idx").on(t.email, t.deviceHash, t.createdAt),
     byIp: index("login_attempts_ip_idx").on(t.ip, t.createdAt),
   })
 );

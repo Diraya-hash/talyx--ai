@@ -23,7 +23,8 @@ const CATEGORY_TYPES = ["leadership", "strategic", "behavioral", "technical", "f
 
 type P = { db: DB; ctx: Ctx; t: Dictionary; locale: Locale };
 
-export default async function AdminPage({ searchParams }: { searchParams: { tab?: string } }) {
+export default async function AdminPage(props: { searchParams: Promise<{ tab?: string }> }) {
+  const searchParams = await props.searchParams;
   const { ctx, db, t, locale } = await pageContext();
   const ta = t.admin;
   // Admin configures everything; HR configures performance and talent settings.

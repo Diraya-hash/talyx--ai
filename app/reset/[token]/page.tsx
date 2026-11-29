@@ -6,8 +6,9 @@ import { getDb } from "@/db/client";
 import { getLocale } from "@/server/web";
 import { describeToken } from "@/server/services/users";
 
-export default async function ResetPage({ params }: { params: { token: string } }) {
-  const t = getDictionary(getLocale());
+export default async function ResetPage(props: { params: Promise<{ token: string }> }) {
+  const params = await props.params;
+  const t = getDictionary(await getLocale());
   const info = await describeToken(getDb(), params.token);
   const valid = info?.kind === "password_reset";
   return (

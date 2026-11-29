@@ -84,3 +84,16 @@ describe("permission matrix", () => {
     expect(PERMISSIONS["org.configure"]).toEqual(["admin"]);
   });
 });
+
+describe("error logging redaction", () => {
+  it("drops SQL parameters from database errors", async () => {
+    const { redactForLog } = await import("@/server/errors");
+    const err = Object.assign(new Error('Failed query: insert into "users" ... params: secret@x.local,scrypt:16384:SECRETHASH'), {
+      cause: { code: "23502", message: 'null value in column "display_name"' },
+    });
+    const out = JSON.stringify(redactForLog(err));
+    expect(out).not.toContain("SECRETHASH");
+    expect(out).not.toContain("secret@x.local");
+    expect(out).toContain("23502");
+  });
+});

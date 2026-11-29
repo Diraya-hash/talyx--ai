@@ -37,7 +37,7 @@ import { conflict, forbidden } from "../errors";
 import { assertEmployeeAccess, assertNotSelfApproval, can, requirePermission, visibleEmployeeIds } from "../rbac";
 import { ensureWorkingIdp } from "./idp";
 import { latestFinalizedReview } from "./performance";
-import { first, getOrgEmployee, latestCompetencyLevels, positionFit } from "./shared";
+import { assertRefs, first, getOrgEmployee, latestCompetencyLevels, positionFit } from "./shared";
 
 const uuid = z.string().uuid();
 
@@ -80,6 +80,7 @@ export async function createAnalysis(db: DB, ctx: Ctx, raw: unknown) {
     if (input.scope === "organizational") input.departmentId = null;
     input.employeeId = null;
   }
+  await assertRefs(db, ctx, { department: input.departmentId, cycle: input.cycleId });
   return db.transaction(async (tx) => {
     const [row] = await tx.insert(lnaAnalyses).values({ ...input, orgId: ctx.orgId, createdBy: ctx.userId }).returning();
     await audit(tx, ctx, { action: "lna.create", entityType: "lna_analysis", entityId: row.id, after: row });
@@ -328,6 +329,7 @@ export async function addGap(db: DB, ctx: Ctx, analysisId: string, raw: unknown)
   const input = manualGapInput.parse(raw);
   const employeeId = analysis.scope === "individual" ? analysis.employeeId : (input.employeeId ?? null);
   if (employeeId) await getOrgEmployee(db, ctx, employeeId);
+  await assertRefs(db, ctx, { competency: input.competencyId });
   const score = priorityScore(input);
   return db.transaction(async (tx) => {
     const [row] = await tx
@@ -511,6 +513,7 @@ export async function carryInterventionToIdp(db: DB, ctx: Ctx, interventionId: s
   const method = IDP_METHOD[iv.type as InterventionType];
   if (!method) throw new DomainError("not_individual", "Process, technology and organisational interventions are owned outside the IDP.");
   await assertEmployeeAccess(db, ctx, gap.employeeId);
+  await assertRefs(db, ctx, { employee: input.ownerEmployeeId });
   if (input.dueDate < input.startDate) throw new DomainError("invalid_action", "The due date cannot be before the start date.");
 
   return db.transaction(async (tx) => {

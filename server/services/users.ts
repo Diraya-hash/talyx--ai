@@ -1,11 +1,11 @@
 // Priority 6: enterprise user management, account self-service and organization settings.
 
-import { and, count, desc, eq, gt, ne } from "drizzle-orm";
+import { and, count, desc, eq, gt, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
 import type { DB, Executor } from "@/db/client";
 import { employees, memberships, organizations, sessions, userTokens, users } from "@/db/schema";
 import { audit } from "../audit";
-import { findToken, issueToken, openSession, type LoginMeta } from "../auth/session";
+import { findToken, issueToken, openSession, recentSelfServiceResets, RESET_REQUESTS_PER_HOUR, rememberDevice, revokeAllTokens, type LoginMeta } from "../auth/session";
 import { hashPassword, verifyPassword } from "../auth/password";
 import type { Ctx } from "../context";
 import { AppError, conflict, forbidden, notFound } from "../errors";
@@ -221,7 +221,10 @@ export async function requestPasswordReset(db: DB, rawEmail: string): Promise<{ 
     .where(eq(users.email, email.data))
     .limit(1);
   if (!row || !row.isActive || row.hash === UNUSABLE_PASSWORD) return { deliver: null };
-  const { token } = await issueToken(db, row.id, row.orgId, "password_reset", null);
+  // Anonymous requests never revoke links already issued (that would let anyone
+  // cancel a link an administrator sent), and are capped per user per hour.
+  if ((await recentSelfServiceResets(db, row.id)) >= RESET_REQUESTS_PER_HOUR) return { deliver: null };
+  const { token } = await issueToken(db, row.id, row.orgId, "password_reset", null, { revokeExisting: false });
   return { deliver: { email: email.data, path: `/reset/${token}` } };
 }
 
@@ -241,13 +244,23 @@ export async function completeToken(db: DB, raw: unknown, meta: LoginMeta = {}) 
   return db.transaction(async (tx) => {
     const [u] = await tx.select().from(users).where(eq(users.id, t.userId));
     if (!u?.isActive) throw forbidden("This account is deactivated.");
+    // Claim the token atomically: a concurrent second use finds it already spent.
+    const claimed = await tx
+      .update(userTokens)
+      .set({ usedAt: new Date() })
+      .where(and(eq(userTokens.id, t.id), isNull(userTokens.usedAt)))
+      .returning({ id: userTokens.id });
+    if (!claimed.length) throw new AppError(422, "token_invalid", "This link is invalid or has expired.");
     await tx.update(users).set({ passwordHash }).where(eq(users.id, t.userId));
-    await tx.update(userTokens).set({ usedAt: new Date() }).where(eq(userTokens.id, t.id));
+    // The password is now set: every other outstanding invite / reset link is void.
+    await revokeAllTokens(tx, t.userId);
     // A reset signs out every other device.
     await tx.delete(sessions).where(eq(sessions.userId, t.userId));
     const actor: Ctx = { userId: t.userId, orgId: t.orgId, role: "employee", employeeId: null, displayName: u.displayName, locale: "en" };
     await audit(tx, actor, { action: t.kind === "invite" ? "user.invite.accept" : "user.password_reset.complete", entityType: "user", entityId: t.userId });
-    return openSession(tx, t.userId, t.orgId, meta);
+    await rememberDevice(tx, u.email, meta);
+    const session = await openSession(tx, t.userId, t.orgId, meta);
+    return { token: session.token, expiresAt: session.expiresAt };
   });
 }
 
@@ -281,6 +294,8 @@ export async function changeMyPassword(db: DB, ctx: Ctx, raw: unknown) {
   const passwordHash = await hashPassword(input.newPassword);
   return db.transaction(async (tx) => {
     await tx.update(users).set({ passwordHash }).where(eq(users.id, ctx.userId));
+    // Any reset link still outstanding would otherwise undo this change.
+    await revokeAllTokens(tx, ctx.userId);
     // Keep this device signed in, sign out every other one.
     await tx.delete(sessions).where(and(eq(sessions.userId, ctx.userId), ...(ctx.sessionId ? [ne(sessions.id, ctx.sessionId)] : [])));
     await audit(tx, ctx, { action: "account.password.change", entityType: "user", entityId: ctx.userId });

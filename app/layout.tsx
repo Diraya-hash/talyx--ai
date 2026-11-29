@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const ctx = await getCtx();
-  const locale = ctx?.locale ?? getLocale();
+  const locale = ctx?.locale ?? await getLocale();
   const t = getDictionary(locale);
   return (
     <html lang={locale} dir={t.dir} suppressHydrationWarning>

@@ -25,7 +25,7 @@ import { audit } from "../audit";
 import type { Ctx } from "../context";
 import { conflict } from "../errors";
 import { assertEmployeeAccess, requirePermission, visibleEmployeeIds } from "../rbac";
-import { first, getOrgEmployee, positionFit, positionOf } from "./shared";
+import { assertRefs, first, getOrgEmployee, positionFit, positionOf } from "./shared";
 import { successionOverview } from "./succession";
 
 const uuid = z.string().uuid();
@@ -60,6 +60,7 @@ export const sessionInput = z.object({
 export async function createReviewSession(db: DB, ctx: Ctx, raw: unknown) {
   requirePermission(ctx, "talent.decide");
   const input = sessionInput.parse(raw);
+  await assertRefs(db, ctx, { department: input.departmentId, cycle: input.cycleId });
   return db.transaction(async (tx) => {
     const [row] = await tx.insert(talentReviewSessions).values({ ...input, orgId: ctx.orgId, facilitatorUserId: ctx.userId }).returning();
     await audit(tx, ctx, { action: "talent.session.create", entityType: "talent_review_session", entityId: row.id, after: row });
