@@ -18,6 +18,7 @@ import * as lna from "@/server/services/lna";
 import * as talent from "@/server/services/talent";
 import * as succ from "@/server/services/succession";
 import * as idp from "@/server/services/idp";
+import * as learning from "@/server/services/learning";
 
 export const DEMO_ORG_SLUG = "demo-holding";
 
@@ -248,9 +249,55 @@ export async function seedDemo(db: DB, opts: { password: string }) {
   ] as const) {
     const [row] = await db
       .insert(s.learningPrograms)
-      .values({ orgId, title, titleAr, durationHours: hours, modality: "blended", provider: "Internal Academy", competencyId: comp[code] })
+      .values({ orgId, title, titleAr, durationHours: hours, modality: "blended", provider: "Internal Academy", competencyId: comp[code], targetLevel: 3, programType: "course" })
       .returning();
     programs[key] = row.id;
+  }
+  const [academy] = await db
+    .insert(s.learningPrograms)
+    .values({
+      orgId,
+      title: "Operations Leadership Academy",
+      titleAr: "أكاديمية قيادة العمليات",
+      description: "Six-month cohort for operations managers preparing for multi-site leadership.",
+      programType: "development_program",
+      modality: "blended",
+      durationHours: 60,
+      provider: "Internal Academy",
+      competencyId: comp["LEAD-PEOPLE"],
+      targetLevel: 4,
+      capacity: 12,
+    })
+    .returning();
+  programs.academy = academy.id;
+  const activityPlan: Record<string, [string, string, "session" | "module" | "assignment" | "assessment" | "coaching" | "project", number, boolean][]> = {
+    lead: [
+      ["Delegation and accountability", "التفويض والمساءلة", "session", 8, true],
+      ["Coaching conversations", "محادثات التوجيه", "session", 8, true],
+      ["Delegation plan with your manager", "خطة التفويض مع المدير", "assignment", 4, true],
+      ["Pre/post leadership assessment", "تقييم القيادة القبلي والبعدي", "assessment", 4, true],
+    ],
+    lean: [
+      ["Lean foundations", "أساسيات العمليات الرشيقة", "module", 8, true],
+      ["Standard work and visual management", "العمل القياسي والإدارة المرئية", "session", 12, true],
+      ["Improvement project on your site", "مشروع تحسين في موقعك", "project", 12, true],
+    ],
+    data: [
+      ["Reading operational data", "قراءة البيانات التشغيلية", "module", 8, true],
+      ["Building a capacity model", "بناء نموذج للطاقة الاستيعابية", "assignment", 8, true],
+    ],
+    fin: [["Budgets and cost drivers", "الموازنات ومحركات التكلفة", "session", 12, true]],
+    academy: [
+      ["Leading leaders (residential)", "قيادة القادة (حضوري)", "session", 16, true],
+      ["Executive coaching (6 sessions)", "التوجيه التنفيذي (٦ جلسات)", "coaching", 9, true],
+      ["Cross-site operating review project", "مشروع مراجعة تشغيلية متعددة المواقع", "project", 30, true],
+      ["Peer learning circle", "حلقة التعلم بين الأقران", "session", 5, false],
+    ],
+  };
+  for (const [key, list] of Object.entries(activityPlan)) {
+    await db.insert(s.learningActivities).values(
+      list.map(([title, titleAr, activityType, durationHours, required], i) => ({ orgId, programId: programs[key], title, titleAr, activityType, durationHours, required, sequence: i + 1 }))
+    );
   }
 
   const ctx = async (k: EmpKey | "admin"): Promise<Ctx> => contextForUser(db, k === "admin" ? adminUser.id : userOf[k]);
@@ -505,8 +552,16 @@ export async function seedDemo(db: DB, opts: { password: string }) {
   await idp.approveIdp(db, layla, kIdp.id);
   const approved = await idp.getIdp(db, khalid, kIdp.id);
   const actions = approved.objectives.flatMap((o) => o.actions);
+  // The IDP's formal-learning action is delivered through a real enrollment;
+  // completing its activities completes the action with evidence.
   const course2 = actions.find((a) => a.method === "formal_learning")!;
-  await idp.updateAction(db, khalid, course2.id, { status: "completed", completionEvidence: "Completed Leading Through Others (24h); delegation plan agreed with Layla on 28 March." });
+  const leadEnrollment = await learning.enroll(db, layla, { employeeId: emp.opsmgr, programId: programs.lead, source: "idp", devActionId: course2.id, dueDate: "2026-03-31" });
+  for (const a of (await learning.listEnrollments(db, khalid, emp.opsmgr)).find((x) => x.id === leadEnrollment.id)!.activities) {
+    await learning.completeActivity(db, khalid, leadEnrollment.id, { activityId: a.id, score: a.activityType === "assessment" ? 81 : null });
+  }
+  await learning.evaluate(db, khalid, leadEnrollment.id, { level: 1, rating: 4, comment: "Practical; the delegation plan exercise was the most useful part." });
+  await learning.evaluate(db, hr, leadEnrollment.id, { level: 2, preScore: 52, postScore: 81 });
+  await learning.evaluate(db, layla, leadEnrollment.id, { level: 3, rating: 4, competencyLevel: 3, comment: "Delegates weekly site reviews to supervisors and coaches rather than taking over escalations." });
   const stretch2 = actions.find((a) => a.method === "stretch_assignment")!;
   await idp.updateAction(db, khalid, stretch2.id, { status: "in_progress", progress: 60 });
   const coach2 = actions.find((a) => a.method === "coaching")!;
@@ -540,6 +595,27 @@ export async function seedDemo(db: DB, opts: { password: string }) {
   for (const [from, to, type, visibility, body, code] of fb) {
     await perf.giveFeedback(db, await ctx(from), { toEmployeeId: emp[to], type, visibility, body, competencyId: code ? comp[code] : null });
   }
+
+  // Learning across the operations team.
+  const khalidMgr = await ctx("opsmgr");
+  const maha = await ctx("sup3");
+  const mahaLean = await learning.enroll(db, khalidMgr, { employeeId: emp.sup3, programId: programs.lean, source: "manager", dueDate: "2026-09-30" });
+  for (const a of (await learning.listEnrollments(db, maha, emp.sup3))[0].activities) await learning.completeActivity(db, maha, mahaLean.id, { activityId: a.id });
+  await learning.evaluate(db, maha, mahaLean.id, { level: 1, rating: 5, comment: "The site project made it real." });
+  await learning.evaluate(db, khalidMgr, mahaLean.id, { level: 3, rating: 4, competencyLevel: 3, comment: "Runs the Site 3 hand-over with standard work; repeat errors down." });
+  const reemCtx = await ctx("sup1");
+  const reemLean = await learning.enroll(db, khalidMgr, { employeeId: emp.sup1, programId: programs.lean, source: "manager", dueDate: "2026-12-31" });
+  const reemActs = (await learning.listEnrollments(db, reemCtx, emp.sup1))[0].activities;
+  await learning.completeActivity(db, reemCtx, reemLean.id, { activityId: reemActs[0].id });
+  await learning.enroll(db, khalidMgr, { employeeId: emp.sup2, programId: programs.data, source: "performance", sourceRef: reviewOf("sup2").id, dueDate: "2026-12-31" });
+  await learning.enroll(db, hr, { employeeId: emp.opsmgr, programId: programs.academy, source: "succession", sourceRef: khalidNom.id, dueDate: "2027-06-30" });
+  await learning.createPath(db, hr, {
+    title: "Operations leadership path",
+    titleAr: "مسار القيادة في العمليات",
+    description: "From first-line supervisor to multi-site operations leader.",
+    targetPositionId: pos.opsmgr,
+    programIds: [programs.lead, programs.lean, programs.data],
+  });
 
   // Improvement plan for sustained under-performance (FY2025 rating 2).
   const khalidCtx = await ctx("opsmgr");

@@ -31,6 +31,7 @@ the database, enforced by server-side permissions, covered by tests, and usable 
 | RBAC + reporting-line scope + separation of duties | Functional, tested | `server/rbac.ts`, `tests/integration/*` |
 | Audit trail | Functional (all service writes) | `server/audit.ts`, `/audit` |
 | Multi-tenant isolation (`org_id` scoping) | Functional, tested | `tests/integration/admin.test.ts` | Configuration changes alter behaviour (category types, rating scales, requirements, reporting lines, termination); invitation, reset, deactivation, role change, last-admin guard, password change, lockout |
+| `tests/integration/learning.test.ts` | IDP completion sync, effectiveness, duplicate/capacity/scope rules, evaluation permissions, recommendations with barrier causes, scoped analytics, LNA → programs |
 | `tests/integration/security.test.ts` |
 | Arabic / English with RTL | Functional for the shell and every new screen | `lib/i18n/*` |
 | Organization settings, departments (hierarchy), employee assignments and status | Functional, admin UI; circular reporting lines rejected; termination deactivates the account | `/admin?tab=organization`, `?tab=structure` |
@@ -112,6 +113,23 @@ the database, enforced by server-side permissions, covered by tests, and usable 
 | Submit → approve (manager or HR, never the subject) → evaluate effectiveness and close | Functional |
 | Manager feedback; return with comments | Functional |
 
+### Learning and development (Phase 2, increment 2)
+
+| Capability | Status |
+|---|---|
+| Program catalogue: courses, workshops, e-learning, certifications, multi-activity development programs; target competency and level; capacity | Functional (`/learning?tab=catalog`) |
+| Learning activities (sessions, modules, assignments, assessments, coaching, projects; required vs optional) | Functional |
+| Learning paths (ordered programs toward a competency or target position); path enrollment | Functional |
+| Enrollment by self, manager (reporting line) or HR, with source: LNA, IDP, succession, performance review, manager, self | Functional; duplicates and over-capacity refused |
+| Completion tracking: activity checklist; completion when all required activities are done; manual confirmation by manager/HR only | Functional |
+| IDP link: enrolling from a formal-learning action; completion completes the action with evidence | Functional, tested |
+| Training evaluation, 4 levels: reaction (learner), learning pre/post (HR), behaviour (manager, records a competency re-assessment), results (HR) | Functional, permission-tested |
+| Effectiveness per program: completion rate, reaction, learning gain, behaviour, competency uplift, each with sample size | Functional (`?tab=effectiveness`) |
+| Learning analytics: participation by department, completion rate, hours, enrollments by source (scoped by role) | Functional |
+| Learning recommendations from current-position and succession gaps; "not indicated" when the documented root cause is a barrier | Functional (employee profile) |
+| Organizational LNA priorities show matching catalogue programs | Functional |
+| External LMS / content delivery | **Not in scope**: TALYX records learning; it does not host content |
+
 ### Intelligence layer
 
 | Capability | Status |
@@ -125,7 +143,8 @@ the database, enforced by server-side permissions, covered by tests, and usable 
 
 ### Pages still showing sample data (labelled in the UI)
 
-`/learning`, `/reports`, `/assistant`, and the "Illustrative analytics" section of `/dashboard`.
+`/reports`, `/assistant`, and the "Illustrative analytics" section of `/dashboard`.
+(`/learning` is now fully functional.)
 They carry a visible sample-data banner. Connecting them needs a learning-activity data
 source (LMS completions and hours), which TALYX does not hold today.
 

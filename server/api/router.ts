@@ -15,6 +15,7 @@ import * as idp from "../services/idp";
 import * as intel from "../services/intelligence";
 import * as cfg from "../services/config";
 import * as usersSvc from "../services/users";
+import * as learn from "../services/learning";
 
 type Handler = (db: DB, ctx: Ctx, params: Record<string, string>, body: unknown, query: URLSearchParams) => Promise<unknown>;
 type Route = { method: "GET" | "POST" | "PATCH"; pattern: string; handler: Handler };
@@ -128,6 +129,24 @@ export const routes: Route[] = [
   { method: "GET", pattern: "succession/nominations/:id", handler: (db, c, p) => succ.nominationDetail(db, c, p.id) },
   { method: "POST", pattern: "succession/nominations/:id/decide", handler: (db, c, p, b) => succ.decideNomination(db, c, p.id, b) },
   { method: "POST", pattern: "succession/nominations/:id/readiness", handler: (db, c, p, b) => succ.reassessReadiness(db, c, p.id, b) },
+
+  // Learning & development (Priority 3)
+  { method: "GET", pattern: "learning/programs", handler: (db, c) => learn.listPrograms(db, c) },
+  { method: "POST", pattern: "learning/programs", handler: (db, c, _p, b) => learn.createProgram(db, c, b) },
+  { method: "PATCH", pattern: "learning/programs/:id", handler: (db, c, p, b) => learn.updateProgram(db, c, p.id, b) },
+  { method: "POST", pattern: "learning/programs/:id/activities", handler: (db, c, p, b) => learn.addActivity(db, c, p.id, b) },
+  { method: "GET", pattern: "learning/programs/:id/effectiveness", handler: (db, c, p) => learn.programEffectiveness(db, c, p.id) },
+  { method: "GET", pattern: "learning/paths", handler: (db, c) => learn.listPaths(db, c) },
+  { method: "POST", pattern: "learning/paths", handler: (db, c, _p, b) => learn.createPath(db, c, b) },
+  { method: "POST", pattern: "learning/paths/:id/enroll", handler: (db, c, p, b) => learn.enrollPath(db, c, p.id, b) },
+  { method: "GET", pattern: "learning/enrollments", handler: (db, c, _p, _b, q) => learn.listEnrollments(db, c, q.get("employeeId") ?? undefined) },
+  { method: "POST", pattern: "learning/enrollments", handler: (db, c, _p, b) => learn.enroll(db, c, b) },
+  { method: "POST", pattern: "learning/enrollments/:id/activities", handler: (db, c, p, b) => learn.completeActivity(db, c, p.id, b) },
+  { method: "POST", pattern: "learning/enrollments/:id/complete", handler: (db, c, p, b) => learn.completeEnrollment(db, c, p.id, b) },
+  { method: "POST", pattern: "learning/enrollments/:id/withdraw", handler: (db, c, p, b) => learn.withdrawEnrollment(db, c, p.id, b) },
+  { method: "POST", pattern: "learning/enrollments/:id/evaluations", handler: (db, c, p, b) => learn.evaluate(db, c, p.id, b) },
+  { method: "GET", pattern: "learning/analytics", handler: (db, c) => learn.learningAnalytics(db, c) },
+  { method: "GET", pattern: "employees/:id/learning-recommendations", handler: (db, c, p) => learn.recommendLearning(db, c, p.id) },
 
   // IDP
   { method: "GET", pattern: "employees/:id/idps", handler: (db, c, p) => idp.listIdps(db, c, p.id) },

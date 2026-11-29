@@ -15,6 +15,13 @@
       "when": 1795953736490,
       "tag": "0001_configuration_and_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795954435849,
+      "tag": "0002_learning_and_development",
+      "breakpoints": true
     }
   ]
 }

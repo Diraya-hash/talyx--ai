@@ -85,6 +85,11 @@ export default async function LnaPage() {
                   <div>
                     <div className="text-[13px] text-fg">{loc(locale, p.competencyName, p.competencyNameAr) || t.common.none}</div>
                     <div className="text-[11px] text-fg-subtle">{fmt(tl.affected, { count: formatNumber(locale, p.headcount) })}</div>
+                    {p.programs.length > 0 && (
+                      <div className="text-[11px] text-fg-muted">
+                        {t.learning.tabs.catalog}: {p.programs.map((x) => loc(locale, x.title, x.titleAr)).join(t.dir === "rtl" ? "، " : ", ")}
+                      </div>
+                    )}
                   </div>
                   <StatusBadge status={p.band} label={`${t.enums.priority[p.band]} ${formatNumber(locale, p.maxPriority)}`} />
                 </div>

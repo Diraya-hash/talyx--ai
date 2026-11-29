@@ -561,9 +561,20 @@ export async function learningPriorities(db: Executor, ctx: Ctx) {
     .where(and(eq(lnaGaps.orgId, ctx.orgId), eq(lnaAnalyses.status, "approved")))
     .orderBy(desc(lnaGaps.priorityScore), asc(lnaGaps.createdAt));
   const consolidated = consolidateGaps(rows.map((r) => r.gap));
+  const programs = await db
+    .select({ id: learningPrograms.id, title: learningPrograms.title, titleAr: learningPrograms.titleAr, competencyId: learningPrograms.competencyId })
+    .from(learningPrograms)
+    .where(and(eq(learningPrograms.orgId, ctx.orgId), eq(learningPrograms.isActive, true)));
   return consolidated.map((c) => {
     const r = rows.find((x) => x.gap.competencyId === c.competencyId);
-    return { ...c, competencyName: r?.competencyName ?? null, competencyNameAr: r?.competencyNameAr ?? null, band: priorityBand(c.maxPriority) };
+    return {
+      ...c,
+      competencyName: r?.competencyName ?? null,
+      competencyNameAr: r?.competencyNameAr ?? null,
+      band: priorityBand(c.maxPriority),
+      /** Catalogue programs that develop this competency (candidates, not prescriptions). */
+      programs: programs.filter((p) => c.competencyId && p.competencyId === c.competencyId),
+    };
   });
 }
 

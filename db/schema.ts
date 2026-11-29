@@ -153,6 +153,10 @@ export const actionStatusEnum = pgEnum("action_status", ["not_started", "in_prog
 
 export const approvalStatusEnum = pgEnum("approval_status", ["pending", "approved", "rejected"]);
 export const tokenKindEnum = pgEnum("token_kind", ["invite", "password_reset"]);
+export const programTypeEnum = pgEnum("program_type", ["course", "workshop", "elearning", "certification", "development_program"]);
+export const activityTypeEnum = pgEnum("activity_type", ["session", "module", "assignment", "assessment", "coaching", "project"]);
+export const enrollmentStatusEnum = pgEnum("enrollment_status", ["enrolled", "in_progress", "completed", "withdrawn", "failed"]);
+export const enrollmentSourceEnum = pgEnum("enrollment_source", ["lna", "idp", "succession", "performance", "manager", "self"]);
 
 // ---------------------------------------------------------------------------
 // Foundation: tenancy, identity, organization structure
@@ -441,13 +445,141 @@ export const learningPrograms = pgTable("learning_programs", {
   orgId: orgId(),
   title: text("title").notNull(),
   titleAr: text("title_ar"),
+  description: text("description"),
+  programType: programTypeEnum("program_type").notNull().default("course"),
   provider: text("provider"),
   modality: text("modality").notNull().default("blended"), // classroom | online | blended | on_the_job
   durationHours: doublePrecision("duration_hours"),
+  /** Competency the program develops, and the level a completer should reach. */
   competencyId: uuid("competency_id").references(() => competencies.id, { onDelete: "set null" }),
+  targetLevel: integer("target_level"),
+  capacity: integer("capacity"),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: createdAt(),
 });
+
+/** Components of a program (sessions, modules, assignments…); required ones gate completion. */
+export const learningActivities = pgTable(
+  "learning_activities",
+  {
+    id: id(),
+    orgId: orgId(),
+    programId: uuid("program_id")
+      .notNull()
+      .references(() => learningPrograms.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    titleAr: text("title_ar"),
+    activityType: activityTypeEnum("activity_type").notNull(),
+    sequence: integer("sequence").notNull(),
+    durationHours: doublePrecision("duration_hours"),
+    required: boolean("required").notNull().default(true),
+  },
+  (t) => ({ byProgram: index("learning_activities_program_idx").on(t.programId, t.sequence) })
+);
+
+/** Ordered sequence of programs toward a competency or a target position. */
+export const learningPaths = pgTable("learning_paths", {
+  id: id(),
+  orgId: orgId(),
+  title: text("title").notNull(),
+  titleAr: text("title_ar"),
+  description: text("description"),
+  competencyId: uuid("competency_id").references(() => competencies.id, { onDelete: "set null" }),
+  targetPositionId: uuid("target_position_id").references(() => positions.id, { onDelete: "set null" }),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: createdAt(),
+});
+
+export const learningPathItems = pgTable(
+  "learning_path_items",
+  {
+    pathId: uuid("path_id")
+      .notNull()
+      .references(() => learningPaths.id, { onDelete: "cascade" }),
+    programId: uuid("program_id")
+      .notNull()
+      .references(() => learningPrograms.id, { onDelete: "cascade" }),
+    orgId: orgId(),
+    sequence: integer("sequence").notNull(),
+    required: boolean("required").notNull().default(true),
+  },
+  (t) => ({ pk: primaryKey({ columns: [t.pathId, t.programId] }) })
+);
+
+export const enrollments = pgTable(
+  "enrollments",
+  {
+    id: id(),
+    orgId: orgId(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => employees.id, { onDelete: "cascade" }),
+    programId: uuid("program_id")
+      .notNull()
+      .references(() => learningPrograms.id, { onDelete: "restrict" }),
+    pathId: uuid("path_id").references(() => learningPaths.id, { onDelete: "set null" }),
+    status: enrollmentStatusEnum("status").notNull().default("enrolled"),
+    source: enrollmentSourceEnum("source").notNull(),
+    /** Id of the LNA gap / nomination / review / IDP action behind the enrollment. */
+    sourceRef: uuid("source_ref"),
+    devActionId: uuid("dev_action_id").references((): AnyPgColumn => developmentActions.id, { onDelete: "set null" }),
+    dueDate: date("due_date"),
+    enrolledBy: uuid("enrolled_by").references(() => users.id, { onDelete: "set null" }),
+    /** Proficiency in the program's competency at enrollment (for effectiveness). */
+    baselineLevel: integer("baseline_level"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    completionNote: text("completion_note"),
+    createdAt: createdAt(),
+  },
+  (t) => ({
+    byEmp: index("enrollments_emp_idx").on(t.orgId, t.employeeId),
+    byProgram: index("enrollments_program_idx").on(t.programId, t.status),
+  })
+);
+
+export const activityCompletions = pgTable(
+  "activity_completions",
+  {
+    id: id(),
+    orgId: orgId(),
+    enrollmentId: uuid("enrollment_id")
+      .notNull()
+      .references(() => enrollments.id, { onDelete: "cascade" }),
+    activityId: uuid("activity_id")
+      .notNull()
+      .references(() => learningActivities.id, { onDelete: "cascade" }),
+    score: doublePrecision("score"),
+    completedAt: timestamp("completed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({ uq: uniqueIndex("activity_completions_uq").on(t.enrollmentId, t.activityId) })
+);
+
+/**
+ * Training evaluation (Kirkpatrick): 1 reaction (learner), 2 learning
+ * (pre/post score), 3 behaviour (manager observation), 4 results (HR, linked
+ * to a business measure). One row per level per enrollment; re-evaluating
+ * appends a new row so history is kept.
+ */
+export const trainingEvaluations = pgTable(
+  "training_evaluations",
+  {
+    id: id(),
+    orgId: orgId(),
+    enrollmentId: uuid("enrollment_id")
+      .notNull()
+      .references(() => enrollments.id, { onDelete: "cascade" }),
+    level: integer("level").notNull(),
+    rating: integer("rating"),
+    preScore: doublePrecision("pre_score"),
+    postScore: doublePrecision("post_score"),
+    comment: text("comment"),
+    kpiId: uuid("kpi_id").references(() => kpis.id, { onDelete: "set null" }),
+    evaluatedBy: uuid("evaluated_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => ({ byEnrollment: index("training_evals_enrollment_idx").on(t.enrollmentId, t.level) })
+);
 
 // ---------------------------------------------------------------------------
 // Domain A: Performance management

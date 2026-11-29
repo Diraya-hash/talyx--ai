@@ -156,6 +156,30 @@ try {
   }
   await shot(mobile.page, "11-manager-mobile-talent");
   await mobile.context.close();
+  // 7. Learning: the employee progresses an enrollment; HR sees effectiveness.
+  const learner = await session("reem.al.qahtani@demo.talyx.local");
+  await learner.page.goto(`${BASE}/learning?tab=mine`);
+  const lean = learner.page.locator('[data-testid="enrollment"]', { hasText: "Lean Operations Practitioner" });
+  const before = await lean.locator(".font-mono").first().innerText();
+  await lean.locator("button", { hasText: "Mark done" }).first().click();
+  await learner.page.waitForFunction((b) => {
+    const card = [...document.querySelectorAll('[data-testid="enrollment"]')].find((c) => c.textContent?.includes("Lean Operations Practitioner"));
+    return card && card.querySelector(".font-mono")?.textContent !== b;
+  }, before);
+  check("employee marks a learning activity done", true, `${before} → ${await lean.locator(".font-mono").first().innerText()}`);
+  await shot(learner.page, "13-employee-learning");
+  check("no client errors for learner", learner.errors.length === 0, learner.errors.slice(0, 2).join(" | "));
+  await learner.context.close();
+  const lhr = await session("yousef.al.harbi@demo.talyx.local");
+  await lhr.page.goto(`${BASE}/learning?tab=effectiveness`);
+  check("effectiveness table lists programs", (await lhr.page.locator('[data-testid="effectiveness-table"] tbody tr').count()) >= 5);
+  await shot(lhr.page, "14-hr-learning-effectiveness");
+  await lhr.page.goto(`${BASE}/people`);
+  await lhr.page.click("text=Omar Al-Dosari");
+  await lhr.page.waitForSelector('[data-testid="learning-recommendations"]');
+  check("profile shows learning recommendations", (await lhr.page.locator('[data-testid="learning-recommendations"]').innerText()).length > 20);
+  await lhr.context.close();
+
   // 6. Administration: every tab renders; invite a user and accept the invitation in a fresh browser.
   const adm = await session("admin@demo.talyx.local");
   for (const tab of ["organization", "structure", "positions", "competencies", "performance", "talent", "succession", "users"]) {

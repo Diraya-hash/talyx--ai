@@ -11,6 +11,7 @@ import { visibleEmployeeIds } from "@/server/rbac";
 import * as idpSvc from "@/server/services/idp";
 import { getEmployee, listCompetencies, listEmployees } from "@/server/services/org";
 import { listLearningPrograms } from "@/server/services/lna";
+import { listEnrollments } from "@/server/services/learning";
 
 const METHODS = ["stretch_assignment", "job_rotation", "on_the_job_project", "coaching", "mentoring", "peer_learning", "formal_learning", "certification"] as const;
 const STATUSES = ["not_started", "in_progress", "completed", "blocked", "cancelled"] as const;
@@ -38,12 +39,13 @@ export default async function DevelopmentPage({ searchParams }: { searchParams: 
   }
   const plans = await idpSvc.listIdps(db, ctx, emp.id);
   const current = plans.find((p) => ["draft", "submitted", "active"].includes(p.status)) ?? plans[0];
-  const [plan, proposals, competencies, programs, people] = await Promise.all([
+  const [plan, proposals, competencies, programs, people, enrolled] = await Promise.all([
     current ? idpSvc.getIdp(db, ctx, current.id) : Promise.resolve(null),
     current && current.status !== "completed" && current.status !== "cancelled" ? idpSvc.proposeObjectives(db, ctx, current.id) : Promise.resolve([]),
     listCompetencies(db, ctx),
     listLearningPrograms(db, ctx),
     listEmployees(db, ctx),
+    listEnrollments(db, ctx, emp.id),
   ]);
   const name = loc(locale, emp.fullName, emp.fullNameAr);
   const today = new Date().toISOString().slice(0, 10);
@@ -187,6 +189,17 @@ export default async function DevelopmentPage({ searchParams }: { searchParams: 
                         <Progress value={a.status === "completed" ? 100 : a.progress} className="flex-1" />
                         <span className="font-mono text-[11px] text-fg-muted">{formatNumber(locale, a.status === "completed" ? 100 : a.progress)}%</span>
                       </div>
+                      {(() => {
+                        const enr = enrolled.find((x) => x.devActionId === a.id && x.status !== "withdrawn");
+                        if (enr) return <p className="mt-2 text-[11px] text-fg-muted">{t.learning.linkedAction}: {t.learning.status[enr.status]} ({formatNumber(locale, enr.progress.percent)}%)</p>;
+                        if (a.learningProgramId && (a.method === "formal_learning" || a.method === "certification") && a.status !== "completed" && a.status !== "cancelled")
+                          return (
+                            <div className="mt-2">
+                              <ApiButton path="learning/enrollments" body={{ employeeId: emp.id, programId: a.learningProgramId, source: "idp", devActionId: a.id, dueDate: a.dueDate }} label={t.learning.enroll} variant="secondary" />
+                            </div>
+                          );
+                        return null;
+                      })()}
                       {plan.permissions.canEdit && a.status !== "completed" && a.status !== "cancelled" && (
                         <div className="mt-2">
                           <ApiFormDisclosure

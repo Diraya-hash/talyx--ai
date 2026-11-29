@@ -15,6 +15,9 @@ import * as idpSvc from "@/server/services/idp";
 import * as talent from "@/server/services/talent";
 import * as succ from "@/server/services/succession";
 import { employeeRecommendations } from "@/server/services/intelligence";
+import { recommendLearning } from "@/server/services/learning";
+import { ApiButton } from "@/components/workflow/api-button";
+import { fmt } from "@/lib/i18n";
 
 export default async function PersonPage({ params }: { params: { id: string } }) {
   const { ctx, db, t, locale } = await pageContext();
@@ -23,7 +26,7 @@ export default async function PersonPage({ params }: { params: { id: string } })
   const isSelf = emp.id === ctx.employeeId;
   const sensitive = !isSelf && (isOrgWide(ctx) || ctx.role === "manager");
 
-  const [review, feedback, history, idps, talentHist, nominations, intel, pips, competencies] = await Promise.all([
+  const [review, feedback, history, idps, talentHist, nominations, intel, pips, competencies, learningRecs] = await Promise.all([
     perf.latestFinalizedReview(db, ctx.orgId, emp.id),
     perf.listFeedback(db, ctx, emp.id),
     orgSvc.competencyHistory(db, ctx, emp.id),
@@ -33,6 +36,7 @@ export default async function PersonPage({ params }: { params: { id: string } })
     employeeRecommendations(db, ctx, emp.id),
     perf.listImprovementPlans(db, ctx, emp.id),
     orgSvc.listCompetencies(db, ctx),
+    recommendLearning(db, ctx, emp.id),
   ]);
   const tp = t.people;
   const openIdp = idps.find((i) => ["draft", "submitted", "active"].includes(i.status));
@@ -233,6 +237,44 @@ export default async function PersonPage({ params }: { params: { id: string } })
                   />
                 </>
               )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div>
+                <CardTitle>{t.learning.recommendations}</CardTitle>
+                <CardDescription>{t.learning.recommendationsHint}</CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-2" data-testid="learning-recommendations">
+              {learningRecs.length === 0 && <EmptyState>{t.learning.recommendationsEmpty}</EmptyState>}
+              {learningRecs.map((r) => (
+                <div key={`${r.program.id}-${r.gap.competencyId}`} className="rounded-lg border border-bg-border p-3 text-[12px]">
+                  <div className="font-medium text-fg">{loc(locale, r.program.title, r.program.titleAr)}</div>
+                  <div className="mt-0.5 text-fg-muted">
+                    {fmt(t.learning.forGap, { competency: loc(locale, r.gap.name, r.gap.nameAr), current: r.gap.current ?? "—", required: r.gap.required })}
+                    {r.gap.origin === "succession" && ` ${fmt(t.learning.forSuccession, { position: r.gap.position ?? "" })}`}
+                  </div>
+                  {r.suitability === "not_indicated" && <div className="mt-1 text-warning-fg">{t.learning.notIndicated}</div>}
+                  {r.suitability === "unknown" && <div className="mt-1 text-fg-subtle">{t.learning.causeUnknown}</div>}
+                  {r.suitability !== "not_indicated" && (
+                    <div className="mt-2">
+                      <ApiButton
+                        path="learning/enrollments"
+                        body={{
+                          employeeId: emp.id,
+                          programId: r.program.id,
+                          source: isSelf ? "self" : r.gap.origin === "succession" ? "succession" : r.lnaGapId ? "lna" : "manager",
+                          sourceRef: r.gap.origin === "succession" ? r.gap.ref : (r.lnaGapId ?? null),
+                        }}
+                        label={t.learning.enroll}
+                        variant="secondary"
+                      />
+                    </div>
+                  )}
+                </div>
+              ))}
             </CardContent>
           </Card>
 

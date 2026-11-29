@@ -47,6 +47,11 @@ export const PERMISSIONS = {
   "idp.approve": ["admin", "hrbp", "manager"],
 
   "insights.view": ["admin", "hrbp", "manager", "employee"],
+
+  "learning.view": ["admin", "hrbp", "manager", "employee"],
+  "learning.manage": ["admin", "hrbp"],
+  "learning.enroll": ["admin", "hrbp", "manager", "employee"],
+  "learning.analytics": ["admin", "hrbp", "manager"],
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;
