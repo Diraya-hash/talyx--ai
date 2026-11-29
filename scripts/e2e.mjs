@@ -156,6 +156,37 @@ try {
   }
   await shot(mobile.page, "11-manager-mobile-talent");
   await mobile.context.close();
+  // 6. Administration: every tab renders; invite a user and accept the invitation in a fresh browser.
+  const adm = await session("admin@demo.talyx.local");
+  for (const tab of ["organization", "structure", "positions", "competencies", "performance", "talent", "succession", "users"]) {
+    await adm.page.goto(`${BASE}/admin?tab=${tab}`);
+    await adm.page.waitForSelector("main nav a");
+  }
+  check("all admin tabs render", adm.errors.length === 0, adm.errors.slice(0, 2).join(" | "));
+  await adm.page.goto(`${BASE}/admin?tab=users`);
+  await adm.page.click("text=Invite user");
+  const email = `e2e.${Date.now()}@demo.talyx.local`;
+  await adm.page.fill('input[name="email"]', email);
+  await adm.page.fill('input[name="displayName"]', "E2E Invitee");
+  await adm.page.locator('form button[type="submit"]').click();
+  const linkText = await adm.page.locator('[data-testid="generated-link"] code').innerText();
+  check("admin generates an invitation link", /\/invite\//.test(linkText));
+  await shot(adm.page, "12-admin-invite");
+  {
+    const ctx = await browser.newContext();
+    const p = await ctx.newPage();
+    await p.goto(linkText.trim());
+    await p.fill('input[name="password"]', "E2e-password-2026");
+    await p.fill('input[name="confirm"]', "E2e-password-2026");
+    await Promise.all([p.waitForURL(/\/dashboard/), p.click('button[type="submit"]')]);
+    check("invitee sets a password and is signed in", true);
+    await p.goto(`${BASE}/account`);
+    check("account page lists the current session", (await p.locator('[data-testid="sessions"]').innerText()).length > 0);
+    await ctx.close();
+  }
+  await adm.page.goto(`${BASE}/admin?tab=users`);
+  check("invited user appears in the user list", (await adm.page.locator("main").innerText()).includes(email));
+  await adm.context.close();
 } catch (err) {
   check("e2e run completed", false, String(err?.message ?? err));
 } finally {

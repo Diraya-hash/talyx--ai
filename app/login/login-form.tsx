@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useT } from "@/components/role-provider";
 import { ErrorBox, Field, Input, SubmitButton, type ApiError } from "@/components/ui/form";
@@ -23,7 +24,7 @@ export function LoginForm() {
     });
     setPending(false);
     if (!res.ok) {
-      setError({ error: "invalid_credentials", message: t.login.invalid });
+      setError({ error: "invalid_credentials", message: res.status === 429 ? t.auth.locked : t.login.invalid });
       return;
     }
     router.push("/dashboard");
@@ -42,6 +43,11 @@ export function LoginForm() {
       <SubmitButton pending={pending} className="w-full">
         {t.login.submit}
       </SubmitButton>
+      <div className="text-center">
+        <Link href="/forgot" className="text-[12px] text-fg-muted hover:text-fg">
+          {t.auth.forgot}
+        </Link>
+      </div>
     </form>
   );
 }

@@ -24,16 +24,22 @@ the database, enforced by server-side permissions, covered by tests, and usable 
 | Capability | Status | Where |
 |---|---|---|
 | Organizations, departments, positions, employees (shared records) | Functional | `db/schema.ts`, `server/services/org.ts` |
-| Competency framework (competencies and skills, level descriptors) | Functional (API; UI is read-only) | `org.ts` (`createCompetency`, `setPositionRequirements`) |
-| Position competency requirements | Functional (API; seeded) | `positionCompetencies` |
+| Competency framework: competencies and skills, configurable categories (each mapped to a rule type), proficiency level labels | Functional, admin UI | `/admin?tab=competencies`, `server/services/config.ts` |
+| Positions (create, edit, deactivate, reporting line) and competency requirements | Functional, admin UI | `/admin?tab=positions` |
 | Competency assessments (self / manager / assessment centre / review), history | Functional | Employee profile |
 | Authentication (sessions, scrypt) | Functional | `server/auth/*`, `/login` |
 | RBAC + reporting-line scope + separation of duties | Functional, tested | `server/rbac.ts`, `tests/integration/*` |
 | Audit trail | Functional (all service writes) | `server/audit.ts`, `/audit` |
-| Multi-tenant isolation (`org_id` scoping) | Functional, tested | `tests/integration/security.test.ts` |
+| Multi-tenant isolation (`org_id` scoping) | Functional, tested | `tests/integration/admin.test.ts` | Configuration changes alter behaviour (category types, rating scales, requirements, reporting lines, termination); invitation, reset, deactivation, role change, last-admin guard, password change, lockout |
+| `tests/integration/security.test.ts` |
 | Arabic / English with RTL | Functional for the shell and every new screen | `lib/i18n/*` |
-| Admin configuration UI (departments, positions, competencies, readiness scale, framework) | **API only** | No screens yet; use `/api/v1` or the seed |
-| User administration / invitations / password reset / SSO | **Not implemented** | Users are created by the seed or directly in the database |
+| Organization settings, departments (hierarchy), employee assignments and status | Functional, admin UI; circular reporting lines rejected; termination deactivates the account | `/admin?tab=organization`, `?tab=structure` |
+| Performance rating scales (3–10 labelled points, bilingual) and cycle configuration | Functional, admin UI; the scale bounds ratings and labels the review form; locked once a cycle is live | `/admin?tab=performance` |
+| User administration: invite, role assignment, employee link, deactivate/reactivate, sign-out-everywhere; last-admin protection | Functional, admin UI | `/admin?tab=users`, `server/services/users.ts` |
+| Invitations and password reset (single-use hashed tokens, 7 days / 1 hour) | Functional; **links are shown to the admin, no email is sent** (no mail provider configured) | `/invite/[token]`, `/reset/[token]`, `/forgot` |
+| Account self-service: profile, language, password change (signs out other devices), session list and revocation | Functional | `/account` |
+| Login rate limiting (5 failures per email or 30 per IP in 15 minutes) | Functional, tested | `server/auth/session.ts` |
+| Single sign-on | **Investigated, not built**: OIDC against the customer IdP recommended | `docs/SSO.md` |
 
 ### A. Performance management
 
@@ -71,7 +77,7 @@ the database, enforced by server-side permissions, covered by tests, and usable 
 
 | Capability | Status |
 |---|---|
-| Configurable 9-box framework: potential criteria and weights, performance and potential thresholds | Functional (publish via API; displayed in UI) |
+| Configurable 9-box framework: potential criteria and weights, performance and potential thresholds, versioned | Functional, admin UI (`/admin?tab=talent`) |
 | Talent assessment: performance from the finalized review, potential from rated criteria | Functional |
 | Assessments need HR approval by someone other than the assessor | Functional, tested |
 | 9-box from approved assessments only; pending queue | Functional |
@@ -86,7 +92,7 @@ the database, enforced by server-side permissions, covered by tests, and usable 
 | Capability | Status |
 |---|---|
 | Position criticality assessment (weighted, history kept) | Functional |
-| Configurable readiness scale (default: ready now, 1–2 years, 3–5 years, not yet ready) | Functional (configure via API) |
+| Configurable readiness scale (default: ready now, 1–2 years, 3–5 years, not yet ready) | Functional, admin UI (`/admin?tab=succession`) |
 | Many successors per position; many positions per employee | Functional, tested |
 | Nomination with evidence; approval by someone other than the nominator | Functional |
 | Readiness re-assessment with evidence and history | Functional |
@@ -125,11 +131,12 @@ source (LMS completions and hours), which TALYX does not hold today.
 
 ## Known gaps and next steps
 
-1. **Admin configuration screens** for competencies, positions and requirements, readiness
-   scale, talent framework and pools (the APIs exist).
-2. **User lifecycle**: invitations, password reset, deactivation UI, SSO (SAML/OIDC). This needs
-   a decision on the identity provider.
-3. **Login rate limiting / lockout** and session revocation UI.
+1. **Email delivery**: invitations and resets work through links an admin copies. Sending them
+   needs a mail provider decision (SMTP relay, SES, Microsoft Graph…); `server/mail.ts` is the hook.
+2. **SSO**: architecture in `docs/SSO.md`; needs the customers' identity providers and a
+   secret-storage decision.
+3. **Multi-organization users**: a user belongs to one organization; switching organizations is
+   not supported.
 4. **Recommendation text inside evidence notes** is generated in English. The UI chrome and
    every system label are bilingual; user-entered text (evidence, rationale) stays in the
    language it was written in.
@@ -147,5 +154,6 @@ source (LMS completions and hours), which TALYX does not hold today.
 | `tests/unit/intelligence.test.ts` | The reference case (strong performer with a leadership gap), approval gating, cause-driven methods, barrier escalation, successor gaps, PIP and overdue rules |
 | `tests/unit/i18n-and-router.test.ts` | Arabic/English key and placeholder parity, no `·` in Arabic, RTL-safe classes, API route matching, permission matrix |
 | `tests/integration/workflows.test.ts` | Full seeded workflows; permissions, visibility, alignment, KPI, LNA, talent, succession, IDP, intelligence and dashboard against Postgres |
+| `tests/integration/admin.test.ts` | Configuration changes alter behaviour (category types, rating scales, requirements, reporting lines, termination); invitation, reset, deactivation, role change, last-admin guard, password change, lockout |
 | `tests/integration/security.test.ts` | Tenant isolation, authentication, API boundary (401 / 403 cross-origin / 404 / 422) |
 | `scripts/e2e.mjs` | Browser: login, employee → manager review flow, restricted access, recommendations, 9-box, LNA, Arabic RTL, dark mode, no overflow at 390 px |

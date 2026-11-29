@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 export type FieldSpec = {
   name: string;
   label: string;
-  type?: "text" | "textarea" | "number" | "date" | "select" | "email";
+  type?: "text" | "textarea" | "number" | "date" | "select" | "email" | "boolean" | "password";
   options?: { value: string; label: string }[];
   required?: boolean;
   defaultValue?: string | number;
@@ -32,6 +32,8 @@ export function ApiForm({
   extra,
   numberList = [],
   nest = [],
+  rows = [],
+  onResult,
   onDone,
   onCancel,
   columns = 2,
@@ -46,6 +48,10 @@ export function ApiForm({
   numberList?: string[];
   /** Move fields named `<prefix><key>` into `body[into][key]` (serializable, unlike a callback). */
   nest?: { prefix: string; into: string }[];
+  /** Collect fields named `<prefix><index>_<key>` into an array of objects `body[into]`; empty rows are dropped. */
+  rows?: { prefix: string; into: string; requiredKey?: string }[];
+  /** Called with the response body (e.g. to show a generated link). */
+  onResult?: (result: unknown) => void;
   onDone?: () => void;
   onCancel?: () => void;
   columns?: 1 | 2;
@@ -61,7 +67,8 @@ export function ApiForm({
     for (const f of fields) {
       const raw = fd.get(f.name);
       if (raw == null || raw === "") continue;
-      values[f.name] = f.type === "number" ? Number(raw) : String(raw);
+      // "__null" explicitly clears an optional reference.
+      values[f.name] = raw === "__null" ? null : f.type === "number" ? Number(raw) : f.type === "boolean" ? raw === "true" : String(raw);
     }
     for (const k of numberList) {
       values[k] = String(values[k] ?? "").split(/[,\s]+/).filter(Boolean).map(Number);
@@ -75,9 +82,25 @@ export function ApiForm({
       }
       values[into] = group;
     }
+    for (const { prefix, into, requiredKey } of rows) {
+      const list: Record<number, Record<string, unknown>> = {};
+      const re = new RegExp(`^${prefix}(\\d+)_(\\w+)$`);
+      for (const k of Object.keys(values)) {
+        const m = k.match(re);
+        if (!m) continue;
+        (list[Number(m[1])] ??= {})[m[2]] = values[k];
+        delete values[k];
+      }
+      values[into] = Object.keys(list)
+        .map(Number)
+        .sort((a, b) => a - b)
+        .map((i) => list[i])
+        .filter((r) => !requiredKey || (r[requiredKey] !== undefined && r[requiredKey] !== null));
+    }
     const ok = await call(method, path, values);
     if (ok) {
-      form.reset();
+      onResult?.(ok);
+      if (!onResult) form.reset();
       onDone?.();
     }
   }
@@ -89,6 +112,11 @@ export function ApiForm({
           <Field key={f.name} label={f.label} hint={f.hint} className={cn((f.wide || f.type === "textarea") && "sm:col-span-2")}>
             {f.type === "textarea" ? (
               <Textarea name={f.name} required={f.required} defaultValue={f.defaultValue} />
+            ) : f.type === "boolean" ? (
+              <Select name={f.name} defaultValue={f.defaultValue === undefined ? "" : String(f.defaultValue)}>
+                <option value="true">✓</option>
+                <option value="false">✕</option>
+              </Select>
             ) : f.type === "select" ? (
               <Select name={f.name} required={f.required} defaultValue={f.defaultValue ?? ""}>
                 {!f.required && <option value="">{t.common.select}</option>}

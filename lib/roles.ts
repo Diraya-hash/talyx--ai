@@ -18,6 +18,7 @@ import {
   Target,
   Contact,
   ScrollText,
+  UserCog,
   type LucideIcon,
 } from "lucide-react";
 import type { Dictionary } from "@/lib/i18n";
@@ -77,12 +78,13 @@ export const navSections: { title: NavLabel; items: NavItem[] }[] = [
 ];
 
 export const secondaryNav: NavItem[] = [
-  { href: "#settings", label: "settings", icon: Settings, roles: ["admin"] },
+  { href: "/admin", label: "settings", icon: Settings, roles: ["admin", "hrbp"] },
+  { href: "/account", label: "myAccount", icon: UserCog, roles: ALL },
   { href: "#support", label: "support", icon: LifeBuoy, roles: ALL },
 ];
 
 /** Flat list of every routed nav item, used for access checks. */
-export const allNavItems: NavItem[] = navSections.flatMap((s) => s.items);
+export const allNavItems: NavItem[] = [...navSections.flatMap((s) => s.items), ...secondaryNav.filter((i) => i.href.startsWith("/"))];
 
 export function canAccess(role: Role, href: string): boolean {
   const item = allNavItems.find((i) => href === i.href || href.startsWith(i.href + "/"));

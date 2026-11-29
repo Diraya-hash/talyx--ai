@@ -18,6 +18,7 @@ import type { Ctx } from "../context";
 import { forbidden } from "../errors";
 import { assertEmployeeAccess, requirePermission, visibleEmployeeIds } from "../rbac";
 import { getOrgEmployee, positionFit, positionOf } from "./shared";
+import { resolveCategoryType } from "./config";
 
 const uuid = z.string().uuid();
 
@@ -220,7 +221,8 @@ export async function listCompetencies(db: Executor, ctx: Ctx) {
 export const competencyInput = z.object({
   code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{2,20}$/),
   kind: z.enum(["competency", "skill"]).default("competency"),
-  category: z.enum(["leadership", "technical", "behavioral", "strategic", "functional"]),
+  /** Configured category; its type drives the business rules. */
+  categoryId: uuid,
   name: z.string().trim().min(2).max(120),
   nameAr: z.string().trim().max(120).optional().nullable(),
   description: z.string().trim().max(1000).optional().nullable(),
@@ -230,8 +232,9 @@ export const competencyInput = z.object({
 export async function createCompetency(db: DB, ctx: Ctx, raw: unknown) {
   requirePermission(ctx, "org.configure");
   const input = competencyInput.parse(raw);
+  const category = await resolveCategoryType(db, ctx, input.categoryId);
   return db.transaction(async (tx) => {
-    const [row] = await tx.insert(competencies).values({ ...input, orgId: ctx.orgId }).returning();
+    const [row] = await tx.insert(competencies).values({ ...input, category, orgId: ctx.orgId }).returning();
     await audit(tx, ctx, { action: "competency.create", entityType: "competency", entityId: row.id, after: row });
     return row;
   });
@@ -320,4 +323,10 @@ export async function listAudit(
     .where(and(...conds))
     .orderBy(desc(auditLogs.createdAt))
     .limit(Math.min(filter.limit ?? 100, 500));
+}
+
+/** All competencies including inactive ones (configuration view). */
+export async function listAllCompetencies(db: Executor, ctx: Ctx) {
+  requirePermission(ctx, "org.configure");
+  return db.select().from(competencies).where(eq(competencies.orgId, ctx.orgId)).orderBy(asc(competencies.name));
 }

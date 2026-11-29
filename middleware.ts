@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC = ["/login", "/api/auth/login"];
+const PUBLIC = ["/login", "/forgot", "/invite", "/reset", "/api/auth/login", "/api/auth/forgot", "/api/auth/token"];
 
 /**
  * Edge gate: unauthenticated page requests go to /login. This only checks that

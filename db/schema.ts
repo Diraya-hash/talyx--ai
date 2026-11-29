@@ -152,6 +152,7 @@ export const developmentMethodEnum = pgEnum("development_method", [
 export const actionStatusEnum = pgEnum("action_status", ["not_started", "in_progress", "completed", "blocked", "cancelled"]);
 
 export const approvalStatusEnum = pgEnum("approval_status", ["pending", "approved", "rejected"]);
+export const tokenKindEnum = pgEnum("token_kind", ["invite", "password_reset"]);
 
 // ---------------------------------------------------------------------------
 // Foundation: tenancy, identity, organization structure
@@ -185,9 +186,47 @@ export const sessions = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     orgId: orgId(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    userAgent: text("user_agent"),
+    ip: text("ip"),
     createdAt: createdAt(),
   },
   (t) => ({ byUser: index("sessions_user_idx").on(t.userId) })
+);
+
+/** Single-use invitation and password-reset tokens (only the SHA-256 hash is stored). */
+export const userTokens = pgTable(
+  "user_tokens",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    orgId: orgId(),
+    kind: tokenKindEnum("kind").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => ({ byUser: index("user_tokens_user_idx").on(t.userId, t.kind) })
+);
+
+/** Sign-in attempts, for rate limiting and lockout. */
+export const loginAttempts = pgTable(
+  "login_attempts",
+  {
+    id: id(),
+    email: text("email").notNull(),
+    ip: text("ip"),
+    success: boolean("success").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => ({
+    byEmail: index("login_attempts_email_idx").on(t.email, t.createdAt),
+    byIp: index("login_attempts_ip_idx").on(t.ip, t.createdAt),
+  })
 );
 
 export const departments = pgTable(
@@ -303,6 +342,41 @@ export const approvals = pgTable(
 // Competency framework (competencies and skills share one model)
 // ---------------------------------------------------------------------------
 
+/**
+ * Configurable competency categories. Each maps to one built-in category
+ * type, which is what the business rules read (e.g. leadership gaps favour
+ * experiential development), so custom categories inherit correct behaviour.
+ */
+export const competencyCategories = pgTable(
+  "competency_categories",
+  {
+    id: id(),
+    orgId: orgId(),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    nameAr: text("name_ar"),
+    type: competencyCategoryEnum("type").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => ({ orgCode: uniqueIndex("competency_categories_org_code_uq").on(t.orgId, t.code) })
+);
+
+/** Labels for the five proficiency levels used across assessments and requirements. */
+export const proficiencyLevels = pgTable(
+  "proficiency_levels",
+  {
+    id: id(),
+    orgId: orgId(),
+    level: integer("level").notNull(),
+    label: text("label").notNull(),
+    labelAr: text("label_ar"),
+    description: text("description"),
+  },
+  (t) => ({ orgLevel: uniqueIndex("proficiency_levels_org_level_uq").on(t.orgId, t.level) })
+);
+
 export const competencies = pgTable(
   "competencies",
   {
@@ -310,7 +384,9 @@ export const competencies = pgTable(
     orgId: orgId(),
     code: text("code").notNull(),
     kind: competencyKindEnum("kind").notNull().default("competency"),
+    /** Built-in category type, kept in sync with the configured category. */
     category: competencyCategoryEnum("category").notNull(),
+    categoryId: uuid("category_id").references(() => competencyCategories.id, { onDelete: "set null" }),
     name: text("name").notNull(),
     nameAr: text("name_ar"),
     description: text("description"),
@@ -377,6 +453,17 @@ export const learningPrograms = pgTable("learning_programs", {
 // Domain A: Performance management
 // ---------------------------------------------------------------------------
 
+/** Configurable performance rating scales; each point has a label in both languages. */
+export const ratingScales = pgTable("rating_scales", {
+  id: id(),
+  orgId: orgId(),
+  name: text("name").notNull(),
+  nameAr: text("name_ar"),
+  points: jsonb("points").$type<RatingPoint[]>().notNull(),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: createdAt(),
+});
+
 export const reviewCycles = pgTable("review_cycles", {
   id: id(),
   orgId: orgId(),
@@ -385,6 +472,7 @@ export const reviewCycles = pgTable("review_cycles", {
   periodEnd: date("period_end").notNull(),
   status: cycleStatusEnum("status").notNull().default("draft"),
   ratingScaleMax: integer("rating_scale_max").notNull().default(5),
+  ratingScaleId: uuid("rating_scale_id").references(() => ratingScales.id, { onDelete: "set null" }),
   /** Share of the overall rating that comes from goals; the rest is competencies. */
   goalsWeight: doublePrecision("goals_weight").notNull().default(0.6),
   createdAt: createdAt(),
@@ -967,6 +1055,8 @@ export type EvidenceRef = {
   /** Short human-readable statement of what this evidence shows. */
   note: string;
 };
+
+export type RatingPoint = { value: number; label: string; labelAr?: string; description?: string };
 
 export type PotentialCriterion = {
   key: string;

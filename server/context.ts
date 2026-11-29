@@ -9,4 +9,6 @@ export type Ctx = {
   employeeId: string | null;
   displayName: string;
   locale: "en" | "ar";
+  /** The current session, when the caller came in through one. */
+  sessionId?: string;
 };

@@ -187,6 +187,39 @@ export async function seedDemo(db: DB, opts: { password: string }) {
     .returning();
   await db.insert(s.memberships).values({ userId: adminUser.id, orgId, role: "admin" });
 
+  const catIds: Record<string, string> = {};
+  for (const [i, [type, name, nameAr]] of ([
+    ["leadership", "Leadership", "القيادة"],
+    ["strategic", "Strategic", "الاستراتيجية"],
+    ["behavioral", "Behavioral", "السلوكية"],
+    ["technical", "Technical", "التقنية"],
+    ["functional", "Functional", "الوظيفية"],
+  ] as const).entries()) {
+    const [row] = await db.insert(s.competencyCategories).values({ orgId, code: type, name, nameAr, type, sortOrder: i }).returning();
+    catIds[type] = row.id;
+  }
+  await db.insert(s.proficiencyLevels).values(
+    ([
+      [1, "Awareness", "إلمام"],
+      [2, "Developing", "قيد التطوير"],
+      [3, "Proficient", "متمكن"],
+      [4, "Advanced", "متقدم"],
+      [5, "Expert", "خبير"],
+    ] as const).map(([level, label, labelAr]) => ({ orgId, level, label, labelAr }))
+  );
+  await db.insert(s.ratingScales).values({
+    orgId,
+    name: "Standard 5-point",
+    nameAr: "المقياس الخماسي القياسي",
+    points: [
+      { value: 1, label: "Unsatisfactory", labelAr: "غير مرضٍ" },
+      { value: 2, label: "Needs improvement", labelAr: "يحتاج إلى تحسين" },
+      { value: 3, label: "Meets expectations", labelAr: "يلبي التوقعات" },
+      { value: 4, label: "Exceeds expectations", labelAr: "يتجاوز التوقعات" },
+      { value: 5, label: "Outstanding", labelAr: "متميز" },
+    ],
+  });
+
   const comp: Record<string, string> = {};
   for (const c of COMPETENCIES) {
     const [row] = await db
@@ -194,6 +227,7 @@ export async function seedDemo(db: DB, opts: { password: string }) {
       .values({
         orgId,
         ...c,
+        categoryId: catIds[c.category],
         levelDescriptors: { "1": "Awareness", "2": "Developing", "3": "Proficient", "4": "Advanced", "5": "Expert / role model" },
       })
       .returning();

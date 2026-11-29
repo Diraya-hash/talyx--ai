@@ -16,6 +16,7 @@ import {
   kpis,
   performanceReviews,
   positionCompetencies,
+  ratingScales,
   reviewCycles,
   reviewRatings,
 } from "@/db/schema";
@@ -36,6 +37,7 @@ import type { Ctx } from "../context";
 import { conflict, forbidden } from "../errors";
 import { assertEmployeeAccess, can, isOrgWide, requirePermission, visibleEmployeeIds } from "../rbac";
 import { first, getOrgEmployee } from "./shared";
+import { scaleForCycle } from "./config";
 
 const uuid = z.string().uuid();
 
@@ -46,7 +48,7 @@ export const cycleInput = z
     name: z.string().trim().min(3).max(120),
     periodStart: z.string().date(),
     periodEnd: z.string().date(),
-    ratingScaleMax: z.number().int().min(3).max(10).default(5),
+    ratingScaleId: z.string().uuid().optional(),
     goalsWeight: z.number().min(0).max(1).default(0.6),
   })
   .refine((v) => v.periodEnd > v.periodStart, { message: "The period must end after it starts.", path: ["periodEnd"] });
@@ -69,8 +71,15 @@ export async function getCycle(db: Executor, ctx: Ctx, cycleId: string) {
 export async function createCycle(db: DB, ctx: Ctx, raw: unknown) {
   requirePermission(ctx, "cycle.manage");
   const input = cycleInput.parse(raw);
+  // The cycle's scale comes from a configured rating scale (default: the first active one).
+  const scales = await db.select().from(ratingScales).where(and(eq(ratingScales.orgId, ctx.orgId), eq(ratingScales.isActive, true))).orderBy(asc(ratingScales.createdAt));
+  const scale = input.ratingScaleId ? scales.find((x) => x.id === input.ratingScaleId) : scales[0];
+  if (input.ratingScaleId && !scale) throw new DomainError("invalid_scale", "Unknown or inactive rating scale.");
   return db.transaction(async (tx) => {
-    const [row] = await tx.insert(reviewCycles).values({ ...input, orgId: ctx.orgId }).returning();
+    const [row] = await tx
+      .insert(reviewCycles)
+      .values({ ...input, orgId: ctx.orgId, ratingScaleId: scale?.id ?? null, ratingScaleMax: scale?.points.length ?? 5 })
+      .returning();
     await audit(tx, ctx, { action: "cycle.create", entityType: "review_cycle", entityId: row.id, after: row });
     return row;
   });
@@ -382,9 +391,11 @@ export async function getReview(db: Executor, ctx: Ctx, reviewId: string) {
   if (hideManagerSide) ratings = ratings.filter((r) => r.rater === "self");
   const isReviewer = review.reviewerEmployeeId != null && review.reviewerEmployeeId === ctx.employeeId;
 
+  const scale = await scaleForCycle(db, cycle);
   return {
     review: hideManagerSide ? { ...review, managerComment: null, calculatedRating: null, finalRating: null } : review,
     cycle,
+    scale,
     employee: { id: employee.id, fullName: employee.fullName, fullNameAr: employee.fullNameAr },
     goals: empGoals,
     competencies: comps,

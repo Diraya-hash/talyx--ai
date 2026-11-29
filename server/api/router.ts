@@ -13,6 +13,8 @@ import * as talent from "../services/talent";
 import * as succ from "../services/succession";
 import * as idp from "../services/idp";
 import * as intel from "../services/intelligence";
+import * as cfg from "../services/config";
+import * as usersSvc from "../services/users";
 
 type Handler = (db: DB, ctx: Ctx, params: Record<string, string>, body: unknown, query: URLSearchParams) => Promise<unknown>;
 type Route = { method: "GET" | "POST" | "PATCH"; pattern: string; handler: Handler };
@@ -35,6 +37,37 @@ export const routes: Route[] = [
   { method: "GET", pattern: "competencies", handler: (db, c) => orgSvc.listCompetencies(db, c) },
   { method: "POST", pattern: "competencies", handler: (db, c, _p, b) => orgSvc.createCompetency(db, c, b) },
   { method: "GET", pattern: "audit", handler: (db, c, _p, _b, q) => orgSvc.listAudit(db, c, { entityType: q.get("entityType") ?? undefined, entityId: q.get("entityId") ?? undefined }) },
+
+  // Configuration (Priority 1)
+  { method: "GET", pattern: "config/categories", handler: (db, c) => cfg.listCategories(db, c) },
+  { method: "POST", pattern: "config/categories", handler: (db, c, _p, b) => cfg.createCategory(db, c, b) },
+  { method: "PATCH", pattern: "config/categories/:id", handler: (db, c, p, b) => cfg.updateCategory(db, c, p.id, b) },
+  { method: "GET", pattern: "config/proficiency-levels", handler: (db, c) => cfg.listProficiencyLevels(db, c) },
+  { method: "POST", pattern: "config/proficiency-levels", handler: (db, c, _p, b) => cfg.setProficiencyLevels(db, c, b) },
+  { method: "PATCH", pattern: "competencies/:id", handler: (db, c, p, b) => cfg.updateCompetency(db, c, p.id, b) },
+  { method: "GET", pattern: "config/rating-scales", handler: (db, c) => cfg.listRatingScales(db, c) },
+  { method: "POST", pattern: "config/rating-scales", handler: (db, c, _p, b) => cfg.createRatingScale(db, c, b) },
+  { method: "PATCH", pattern: "config/rating-scales/:id", handler: (db, c, p, b) => cfg.updateRatingScale(db, c, p.id, b) },
+  { method: "PATCH", pattern: "cycles/:id", handler: (db, c, p, b) => cfg.updateCycle(db, c, p.id, b) },
+  { method: "PATCH", pattern: "departments/:id", handler: (db, c, p, b) => cfg.updateDepartment(db, c, p.id, b) },
+  { method: "PATCH", pattern: "positions/:id", handler: (db, c, p, b) => cfg.updatePosition(db, c, p.id, b) },
+  { method: "PATCH", pattern: "employees/:id", handler: (db, c, p, b) => cfg.updateEmployee(db, c, p.id, b) },
+  { method: "GET", pattern: "talent/frameworks", handler: (db, c) => cfg.listFrameworks(db, c) },
+
+  // Users, accounts, organization (Priority 6)
+  { method: "GET", pattern: "users", handler: (db, c) => usersSvc.listUsers(db, c) },
+  { method: "POST", pattern: "users/invite", handler: (db, c, _p, b) => usersSvc.inviteUser(db, c, b) },
+  { method: "PATCH", pattern: "users/:id", handler: (db, c, p, b) => usersSvc.updateMember(db, c, p.id, b) },
+  { method: "POST", pattern: "users/:id/active", handler: (db, c, p, b) => usersSvc.setUserActive(db, c, p.id, b) },
+  { method: "POST", pattern: "users/:id/reset-link", handler: (db, c, p) => usersSvc.issuePasswordReset(db, c, p.id) },
+  { method: "POST", pattern: "users/:id/resend-invite", handler: (db, c, p) => usersSvc.resendInvite(db, c, p.id) },
+  { method: "POST", pattern: "users/:id/revoke-sessions", handler: (db, c, p) => usersSvc.revokeUserSessions(db, c, p.id) },
+  { method: "GET", pattern: "account", handler: (db, c) => usersSvc.myAccount(db, c) },
+  { method: "PATCH", pattern: "account", handler: (db, c, _p, b) => usersSvc.updateMyProfile(db, c, b) },
+  { method: "POST", pattern: "account/password", handler: (db, c, _p, b) => usersSvc.changeMyPassword(db, c, b) },
+  { method: "POST", pattern: "account/sessions/:id/revoke", handler: (db, c, p) => usersSvc.revokeMySession(db, c, p.id) },
+  { method: "GET", pattern: "organization", handler: (db, c) => usersSvc.getOrganization(db, c) },
+  { method: "PATCH", pattern: "organization", handler: (db, c, _p, b) => usersSvc.updateOrganization(db, c, b) },
 
   // Performance
   { method: "GET", pattern: "cycles", handler: (db, c) => perf.listCycles(db, c) },

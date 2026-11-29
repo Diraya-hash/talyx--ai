@@ -14,7 +14,7 @@ export default async function ReviewPage({ params }: { params: { id: string } })
   const { ctx, db, t, locale } = await pageContext();
   const data = await tryRead(() => perf.getReview(db, ctx, params.id));
   if (!data) notFound();
-  const { review, cycle, employee, goals, competencies, ratings, calibrations, weightCheck, permissions } = data;
+  const { review, cycle, scale, employee, goals, competencies, ratings, calibrations, weightCheck, permissions } = data;
   const tr = t.review;
   const name = loc(locale, employee.fullName, employee.fullNameAr);
   const rated = (rater: "self" | "manager", kind: "goal" | "competency", id: string) =>
@@ -58,7 +58,7 @@ export default async function ReviewPage({ params }: { params: { id: string } })
             <div>
               <CardTitle>{permissions.canManagerAssess ? tr.managerAssessment : permissions.canSelfAssess ? tr.selfAssessment : tr.title}</CardTitle>
               <CardDescription>
-                1–{formatNumber(locale, cycle.ratingScaleMax)}
+                <span data-testid="rating-scale">{scale.map((p) => `${formatNumber(locale, p.value)} ${loc(locale, p.label, (p as { labelAr?: string }).labelAr)}`).join(t.dir === "rtl" ? "، " : ", ")}</span>
                 {!canWrite && ` — ${tr.readOnly}`}
               </CardDescription>
             </div>
