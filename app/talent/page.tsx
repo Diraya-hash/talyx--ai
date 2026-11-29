@@ -1,288 +1,169 @@
-"use client";
-
-import { motion } from "framer-motion";
-import {
-  Users,
-  Award,
-  TrendingUp,
-  AlertCircle,
-  Sparkles,
-  Search,
-  Filter,
-  ArrowUpRight,
-} from "lucide-react";
+import Link from "next/link";
 import { AppShell } from "@/components/layout/app-shell";
-import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Avatar } from "@/components/ui/avatar";
-import { Progress } from "@/components/ui/progress";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { employees, talentPools, orgMetrics, atRiskCount } from "@/lib/mock-data";
-import { cn } from "@/lib/utils";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState, StatusBadge } from "@/components/ui/status";
+import { ApiButton } from "@/components/workflow/api-button";
+import { ApiFormDisclosure } from "@/components/workflow/api-form";
+import { BOX_LABELS } from "@/domain/talent";
+import { fmt, formatNumber, loc } from "@/lib/i18n";
+import { can, pageContext } from "@/server/page";
+import * as talent from "@/server/services/talent";
+import { listEmployees } from "@/server/services/org";
 
-const poolColors = {
-  violet: "from-violet-500/20 to-fuchsia-500/10 border-violet-500/30",
-  blue: "from-blue-500/20 to-cyan-500/10 border-blue-500/30",
-  emerald: "from-emerald-500/20 to-teal-500/10 border-emerald-500/30",
-  amber: "from-amber-500/20 to-orange-500/10 border-amber-500/30",
-};
+export default async function TalentPage() {
+  const { ctx, db, t, locale } = await pageContext();
+  const tt = t.talent;
+  if (!can(ctx, "talent.view")) {
+    return (
+      <AppShell title={tt.title} subtitle={tt.subtitle}>
+        <EmptyState>{t.common.restrictedTitle}</EmptyState>
+      </AppShell>
+    );
+  }
+  const [pools, grid, people] = await Promise.all([talent.listPools(db, ctx), talent.talentGrid(db, ctx), listEmployees(db, ctx)]);
+  const others = people.filter((p) => p.id !== ctx.employeeId);
+  const framework = grid.framework;
+  const approvedFor = (boxes: number[]) =>
+    grid.placements.filter((p) => boxes.length === 0 || boxes.includes(p.box));
 
-const poolDots = {
-  violet: "bg-violet-400",
-  blue: "bg-blue-400",
-  emerald: "bg-emerald-400",
-  amber: "bg-amber-400",
-};
-
-export default function TalentPage() {
   return (
-    <AppShell title="Talent Management" subtitle="Pools & profiles" breadcrumb="Talent">
-      {/* Hero */}
-      <motion.section
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="mb-8 flex flex-wrap items-end justify-between gap-4"
-      >
-        <div>
-          <h2 className="text-3xl lg:text-4xl font-semibold tracking-tightest text-fg leading-tight">
-            Identify, segment, and grow.
-          </h2>
-          <p className="mt-2 text-sm text-fg-muted max-w-xl">
-            Group your workforce into dynamic talent pools with AI-driven scoring.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm">
-            <Filter className="h-3.5 w-3.5" /> Filter
-          </Button>
-          <Button variant="primary" size="sm">
-            <Sparkles className="h-3.5 w-3.5" /> Identify HiPos
-          </Button>
-        </div>
-      </motion.section>
-
-      {/* Talent pools */}
-      <section className="mb-8">
-        <h3 className="text-[11px] uppercase tracking-[0.14em] text-fg-subtle font-semibold mb-3">
-          Talent Pools
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {talentPools.map((pool, i) => (
-            <motion.div
-              key={pool.id}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.05 }}
-              className={cn(
-                "relative overflow-hidden rounded-xl border bg-gradient-to-br p-4 hover:scale-[1.02] transition-transform cursor-pointer",
-                poolColors[pool.color as keyof typeof poolColors]
-              )}
-            >
-              <div className="flex items-start justify-between mb-4">
-                <span className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.12em] text-fg-muted font-semibold">
-                  <span
-                    className={cn(
-                      "h-1.5 w-1.5 rounded-full",
-                      poolDots[pool.color as keyof typeof poolDots]
-                    )}
-                  />
-                  {pool.name}
-                </span>
-                <ArrowUpRight className="h-3.5 w-3.5 text-fg-subtle" strokeWidth={2} />
-              </div>
-              <div className="flex items-end justify-between">
-                <div>
-                  <div className="text-3xl font-semibold tracking-tightest text-fg leading-none">
-                    {pool.count}
-                  </div>
-                  <div className="text-[11px] text-fg-muted mt-1.5 leading-snug">
-                    {pool.description}
-                  </div>
-                </div>
-                <span
-                  className={cn(
-                    "text-[11px] font-mono font-medium",
-                    pool.growth.startsWith("+") ? "text-success-fg" : "text-warning-fg"
-                  )}
-                >
-                  {pool.growth}
-                </span>
-              </div>
-            </motion.div>
-          ))}
-        </div>
-      </section>
-
-      {/* KPI row */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-        <StatLite label="Total Workforce" value={orgMetrics.headcount.toLocaleString()} icon={Users} />
-        <StatLite label="High Potentials" value={orgMetrics.hipo} icon={Award} />
-        <StatLite label="Avg Tenure" value={`${orgMetrics.avgTenure}y`} icon={TrendingUp} />
-        <StatLite label="At Risk" value={atRiskCount} icon={AlertCircle} />
-      </section>
-
-      {/* Employee directory */}
-      <Tabs defaultValue="all">
-        <div className="flex items-center justify-between gap-4 mb-4 flex-wrap">
-          <TabsList>
-            <TabsTrigger value="all">All ({employees.length})</TabsTrigger>
-            <TabsTrigger value="hipo">HiPos</TabsTrigger>
-            <TabsTrigger value="risk">At Risk</TabsTrigger>
-            <TabsTrigger value="ready">Ready Now</TabsTrigger>
-          </TabsList>
-
-          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-bg-border bg-bg-surface w-full sm:w-64">
-            <Search className="h-3.5 w-3.5 text-fg-subtle" />
-            <input
-              type="text"
-              placeholder="Search talent…"
-              className="flex-1 bg-transparent text-xs text-fg placeholder:text-fg-subtle outline-none"
-            />
+    <AppShell title={tt.title} subtitle={tt.subtitle}>
+      <div className="grid gap-6 xl:grid-cols-3">
+        <div className="xl:col-span-2 space-y-6">
+          <div className="flex items-center justify-between">
+            <h2 className="text-[14px] font-semibold text-fg">{tt.pools}</h2>
+            {can(ctx, "pool.manage") && (
+              <ApiFormDisclosure
+                trigger={t.common.create}
+                path="talent/pools"
+                submitLabel={t.common.create}
+                numberList={["eligibleBoxes"]}
+                fields={[
+                  { name: "name", label: t.common.title, required: true },
+                  { name: "nameAr", label: `${t.common.title} (AR)` },
+                  { name: "eligibleBoxes", label: fmt(tt.eligible, { boxes: "1–9" }), required: true, hint: "8, 9" },
+                  { name: "description", label: t.common.description, type: "textarea" },
+                ]}
+              />
+            )}
           </div>
-        </div>
-
-        <TabsContent value="all">
-          <Card>
-            <EmployeeTable employees={employees} />
-          </Card>
-        </TabsContent>
-        <TabsContent value="hipo">
-          <Card>
-            <EmployeeTable employees={employees.filter((e) => e.isHiPo)} />
-          </Card>
-        </TabsContent>
-        <TabsContent value="risk">
-          <Card>
-            <EmployeeTable
-              employees={employees.filter((e) => e.retentionRisk !== "low")}
-            />
-          </Card>
-        </TabsContent>
-        <TabsContent value="ready">
-          <Card>
-            <EmployeeTable
-              employees={employees.filter((e) => e.readiness === "ready_now")}
-            />
-          </Card>
-        </TabsContent>
-      </Tabs>
-    </AppShell>
-  );
-}
-
-function StatLite({
-  label,
-  value,
-  icon: Icon,
-}: {
-  label: string;
-  value: string | number;
-  icon: typeof Users;
-}) {
-  return (
-    <div className="rounded-xl border border-bg-border bg-bg-surface p-4">
-      <div className="flex items-center justify-between mb-2">
-        <span className="text-[11px] text-fg-muted font-medium">{label}</span>
-        <Icon className="h-3.5 w-3.5 text-fg-subtle" strokeWidth={1.75} />
-      </div>
-      <div className="text-2xl font-semibold tracking-tightest text-fg leading-none">
-        {value}
-      </div>
-    </div>
-  );
-}
-
-function EmployeeTable({ employees }: { employees: typeof import("@/lib/mock-data").employees }) {
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-bg-border text-left">
-            <th className="px-5 py-3 text-[10px] uppercase tracking-[0.12em] text-fg-subtle font-semibold">
-              Employee
-            </th>
-            <th className="px-5 py-3 text-[10px] uppercase tracking-[0.12em] text-fg-subtle font-semibold hidden md:table-cell">
-              Department
-            </th>
-            <th className="px-5 py-3 text-[10px] uppercase tracking-[0.12em] text-fg-subtle font-semibold hidden lg:table-cell">
-              Tenure
-            </th>
-            <th className="px-5 py-3 text-[10px] uppercase tracking-[0.12em] text-fg-subtle font-semibold">
-              Skills
-            </th>
-            <th className="px-5 py-3 text-[10px] uppercase tracking-[0.12em] text-fg-subtle font-semibold hidden sm:table-cell">
-              Status
-            </th>
-            <th className="px-5 py-3 text-[10px] uppercase tracking-[0.12em] text-fg-subtle font-semibold text-right">
-              Risk
-            </th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-bg-border">
-          {employees.map((emp, i) => (
-            <motion.tr
-              key={emp.id}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: i * 0.03 }}
-              className="hover:bg-bg-elevated/40 transition-colors"
-            >
-              <td className="px-5 py-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="relative">
-                    <Avatar initials={emp.initials} gradient={emp.avatarColor} size="sm" />
-                    {emp.isHiPo && (
-                      <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-accent ring-2 ring-bg-surface" />
+          {pools.length === 0 && <EmptyState>{tt.poolsEmpty}</EmptyState>}
+          {pools.map((pool) => (
+            <Card key={pool.id}>
+              <CardHeader>
+                <div>
+                  <CardTitle>{loc(locale, pool.name, pool.nameAr)}</CardTitle>
+                  <CardDescription>
+                    {pool.description} — {fmt(tt.eligible, { boxes: pool.eligibleBoxes.map((b) => formatNumber(locale, b)).join(", ") })}
+                  </CardDescription>
+                </div>
+                <span className="text-[11px] text-fg-subtle shrink-0">{fmt(tt.members, { count: formatNumber(locale, pool.approvedCount) })}</span>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {pool.members.map((m) => (
+                  <div key={m.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-bg-border px-3 py-2">
+                    <Link href={`/people/${m.employeeId}`} className="text-[13px] font-medium text-fg hover:text-accent">
+                      {loc(locale, m.fullName, m.fullNameAr)}
+                    </Link>
+                    <StatusBadge status={m.status} label={t.enums.poolStatus[m.status]} />
+                    <span className="text-[11px] text-fg-muted flex-1 min-w-[12rem]">{m.justification}</span>
+                    {can(ctx, "pool.manage") && m.status === "nominated" && m.nominatedBy !== ctx.userId && (
+                      <>
+                        <ApiButton path={`talent/pool-members/${m.id}/decide`} body={{ decision: "approved", note: "Approved in talent review." }} label={t.common.approve} variant="secondary" />
+                        <ApiButton path={`talent/pool-members/${m.id}/decide`} body={{ decision: "rejected", note: "Not approved in talent review." }} label={t.common.reject} variant="ghost" />
+                      </>
                     )}
                   </div>
-                  <div className="min-w-0">
-                    <div className="text-[13px] font-medium text-fg truncate">
-                      {emp.name}
-                    </div>
-                    <div className="text-[11px] text-fg-subtle truncate">{emp.role}</div>
-                  </div>
-                </div>
-              </td>
-              <td className="px-5 py-3 hidden md:table-cell text-[12px] text-fg-muted">
-                {emp.department}
-              </td>
-              <td className="px-5 py-3 hidden lg:table-cell text-[12px] text-fg-muted font-mono">
-                {emp.tenure}y
-              </td>
-              <td className="px-5 py-3 w-40">
-                <div className="flex items-center gap-2">
-                  <Progress value={emp.skillsScore} className="flex-1" />
-                  <span className="font-mono text-[11px] text-fg-muted">
-                    {emp.skillsScore}
-                  </span>
-                </div>
-              </td>
-              <td className="px-5 py-3 hidden sm:table-cell">
-                {emp.readiness === "ready_now" ? (
-                  <Badge variant="success">Ready</Badge>
-                ) : emp.readiness === "ready_1_2" ? (
-                  <Badge variant="info">1-2y</Badge>
-                ) : emp.readiness === "ready_3_5" ? (
-                  <Badge variant="default">3-5y</Badge>
-                ) : (
-                  <Badge variant="outline">—</Badge>
+                ))}
+                {can(ctx, "pool.nominate") && (
+                  <ApiFormDisclosure
+                    trigger={tt.nominate}
+                    variant="ghost"
+                    path={`talent/pools/${pool.id}/nominate`}
+                    submitLabel={tt.nominate}
+                    columns={1}
+                    fields={[
+                      {
+                        name: "employeeId",
+                        label: t.common.employee,
+                        type: "select",
+                        required: true,
+                        options: approvedFor(pool.eligibleBoxes)
+                          .filter((p) => !pool.members.some((m) => m.employeeId === p.employeeId && m.status !== "rejected" && m.status !== "removed"))
+                          .map((p) => ({ value: p.employeeId, label: `${loc(locale, p.fullName, p.fullNameAr)} (${tt.box} ${p.box}: ${BOX_LABELS[p.box][locale]})` })),
+                      },
+                      { name: "justification", label: tt.justification, type: "textarea", required: true },
+                    ]}
+                  />
                 )}
-              </td>
-              <td className="px-5 py-3 text-right">
-                {emp.retentionRisk === "high" ? (
-                  <Badge variant="danger">High</Badge>
-                ) : emp.retentionRisk === "medium" ? (
-                  <Badge variant="warning">Med</Badge>
-                ) : (
-                  <Badge variant="outline">Low</Badge>
-                )}
-              </td>
-            </motion.tr>
+              </CardContent>
+            </Card>
           ))}
-        </tbody>
-      </table>
-    </div>
+        </div>
+
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <div>
+                <CardTitle>{tt.assess}</CardTitle>
+                <CardDescription>{tt.assessHint}</CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {!framework ? (
+                <EmptyState>{tt.frameworkEmpty}</EmptyState>
+              ) : (
+                <ApiFormDisclosure
+                  trigger={tt.assess}
+                  variant="primary"
+                  path="talent/assessments"
+                  submitLabel={t.common.submit}
+                  columns={1}
+                  nest={[{ prefix: "c_", into: "criteriaRatings" }]}
+                  fields={[
+                    { name: "employeeId", label: t.common.employee, type: "select", required: true, options: others.map((p) => ({ value: p.id, label: loc(locale, p.fullName, p.fullNameAr) })) },
+                    ...framework.potentialCriteria.map((c) => ({
+                      name: `c_${c.key}`,
+                      label: `${loc(locale, c.label, c.labelAr)} (${formatNumber(locale, c.weight * 100)}%)`,
+                      type: "number" as const,
+                      required: true,
+                      min: 1,
+                      max: 5,
+                      step: 1,
+                    })),
+                    { name: "flightRisk", label: tt.flightRisk, type: "select", required: true, options: (["low", "medium", "high"] as const).map((r) => ({ value: r, label: t.enums.risk[r] })) },
+                    { name: "impactOfLoss", label: tt.impactOfLoss, type: "select", required: true, options: (["low", "medium", "high"] as const).map((r) => ({ value: r, label: t.enums.risk[r] })) },
+                    { name: "rationale", label: tt.rationale, type: "textarea", required: true },
+                  ]}
+                />
+              )}
+            </CardContent>
+          </Card>
+
+          {framework && (
+            <Card>
+              <CardHeader>
+                <div>
+                  <CardTitle>{tt.framework}</CardTitle>
+                  <CardDescription>{framework.name}</CardDescription>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-2 text-[12px]">
+                <div className="text-[10px] uppercase tracking-[0.12em] text-fg-subtle font-semibold">{tt.criteria}</div>
+                {framework.potentialCriteria.map((c) => (
+                  <div key={c.key} className="flex justify-between">
+                    <span className="text-fg">{loc(locale, c.label, c.labelAr)}</span>
+                    <span className="font-mono text-fg-muted">{formatNumber(locale, c.weight * 100)}%</span>
+                  </div>
+                ))}
+                <p className="pt-2 text-[11px] text-fg-subtle">
+                  {fmt(tt.thresholds, { pm: framework.performanceMediumMin, ph: framework.performanceHighMin, qm: framework.potentialMediumMin, qh: framework.potentialHighMin })}
+                </p>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </div>
+    </AppShell>
   );
 }

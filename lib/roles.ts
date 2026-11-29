@@ -1,5 +1,7 @@
-// Role model + navigation config — single source of truth shared by the
-// sidebar, role switcher, and per-route access checks.
+// Role model + navigation config: single source of truth shared by the
+// sidebar and per-route access checks. Labels are dictionary keys (nav.*).
+// Server-side permissions live in server/rbac.ts; navigation only hides what a
+// role cannot use, it is not the security boundary.
 
 import {
   LayoutDashboard,
@@ -13,42 +15,22 @@ import {
   FileBarChart,
   Settings,
   LifeBuoy,
+  Target,
+  Contact,
+  ScrollText,
   type LucideIcon,
 } from "lucide-react";
+import type { Dictionary } from "@/lib/i18n";
 
 export type Role = "admin" | "hrbp" | "manager" | "employee";
 
 export const ROLES: Role[] = ["admin", "hrbp", "manager", "employee"];
 
-export const roleConfig: Record<
-  Role,
-  { label: string; short: string; description: string }
-> = {
-  admin: {
-    label: "Administrator",
-    short: "Admin",
-    description: "Full platform access, configuration & user management",
-  },
-  hrbp: {
-    label: "HR Business Partner",
-    short: "HRBP",
-    description: "Org-wide talent, learning & succession",
-  },
-  manager: {
-    label: "People Manager",
-    short: "Manager",
-    description: "Team talent reviews, development & learning",
-  },
-  employee: {
-    label: "Employee",
-    short: "Employee",
-    description: "Personal growth, learning & development",
-  },
-};
+export type NavLabel = keyof Dictionary["nav"];
 
 export type NavItem = {
   href: string;
-  label: string;
+  label: NavLabel;
   icon: LucideIcon;
   roles: Role[];
   kbd?: string;
@@ -56,48 +38,54 @@ export type NavItem = {
 
 const ALL: Role[] = ["admin", "hrbp", "manager", "employee"];
 
-export const navSections: { title: string; items: NavItem[] }[] = [
+export const navSections: { title: NavLabel; items: NavItem[] }[] = [
   {
-    title: "Workspace",
+    title: "workspace",
     items: [
-      { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ALL, kbd: "G" },
-      { href: "/assistant", label: "AI Assistant", icon: Sparkles, roles: ALL, kbd: "A" },
+      { href: "/dashboard", label: "dashboard", icon: LayoutDashboard, roles: ALL, kbd: "G" },
+      { href: "/people", label: "people", icon: Contact, roles: ALL, kbd: "E" },
+      { href: "/assistant", label: "assistant", icon: Sparkles, roles: ALL, kbd: "A" },
     ],
   },
   {
-    title: "Talent",
+    title: "performance",
+    items: [{ href: "/performance", label: "performanceManagement", icon: Target, roles: ALL, kbd: "M" }],
+  },
+  {
+    title: "talent",
     items: [
-      { href: "/talent", label: "Talent Management", icon: Users, roles: ["admin", "hrbp", "manager"], kbd: "T" },
-      { href: "/talent-review", label: "Talent Review", icon: LayoutGrid, roles: ["admin", "hrbp", "manager"], kbd: "R" },
-      { href: "/succession", label: "Succession", icon: GitBranch, roles: ["admin", "hrbp"], kbd: "S" },
+      { href: "/talent", label: "talentManagement", icon: Users, roles: ["admin", "hrbp", "manager"], kbd: "T" },
+      { href: "/talent-review", label: "talentReview", icon: LayoutGrid, roles: ["admin", "hrbp", "manager"], kbd: "R" },
+      { href: "/succession", label: "succession", icon: GitBranch, roles: ["admin", "hrbp"], kbd: "S" },
     ],
   },
   {
-    title: "Learning",
+    title: "learning",
     items: [
-      { href: "/learning", label: "Learning Dashboard", icon: GraduationCap, roles: ALL, kbd: "H" },
-      { href: "/lna", label: "Learning Needs", icon: ClipboardList, roles: ALL, kbd: "L" },
-      { href: "/development", label: "Development", icon: Compass, roles: ALL, kbd: "D" },
+      { href: "/learning", label: "learningDashboard", icon: GraduationCap, roles: ALL, kbd: "H" },
+      { href: "/lna", label: "lna", icon: ClipboardList, roles: ["admin", "hrbp", "manager"], kbd: "L" },
+      { href: "/development", label: "development", icon: Compass, roles: ALL, kbd: "D" },
     ],
   },
   {
-    title: "Insights",
+    title: "insights",
     items: [
-      { href: "/reports", label: "Reports Center", icon: FileBarChart, roles: ["admin", "hrbp", "manager"], kbd: "P" },
+      { href: "/reports", label: "reports", icon: FileBarChart, roles: ["admin", "hrbp", "manager"], kbd: "P" },
+      { href: "/audit", label: "audit", icon: ScrollText, roles: ["admin", "hrbp"], kbd: "U" },
     ],
   },
 ];
 
 export const secondaryNav: NavItem[] = [
-  { href: "#settings", label: "Settings", icon: Settings, roles: ["admin"] },
-  { href: "#support", label: "Support", icon: LifeBuoy, roles: ALL },
+  { href: "#settings", label: "settings", icon: Settings, roles: ["admin"] },
+  { href: "#support", label: "support", icon: LifeBuoy, roles: ALL },
 ];
 
 /** Flat list of every routed nav item, used for access checks. */
 export const allNavItems: NavItem[] = navSections.flatMap((s) => s.items);
 
 export function canAccess(role: Role, href: string): boolean {
-  const item = allNavItems.find((i) => i.href === href);
+  const item = allNavItems.find((i) => href === i.href || href.startsWith(i.href + "/"));
   if (!item) return true; // unguarded routes are open
   return item.roles.includes(role);
 }

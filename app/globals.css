@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap");
 
 @tailwind base;
 @tailwind components;
@@ -259,3 +259,8 @@ body {
     border-color: #cbd5cf !important;
   }
 }
+
+/* Arabic: letter-spacing and uppercase transforms break connected script. */
+[dir="rtl"] body { font-feature-settings: normal; }
+[dir="rtl"] .uppercase { text-transform: none; }
+[dir="rtl"] [class*="tracking-"] { letter-spacing: 0 !important; }

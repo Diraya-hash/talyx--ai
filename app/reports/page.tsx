@@ -21,7 +21,7 @@ export default function ReportsPage() {
   });
 
   return (
-    <AppShell title="Reports Center" subtitle="Executive summaries & exports" breadcrumb="Reports">
+    <AppShell title="Reports Center" subtitle="Executive summaries & exports" breadcrumb="Reports" sampleData>
       {/* Hero */}
       <motion.section
         initial={{ opacity: 0, y: 8 }}
@@ -50,7 +50,7 @@ export default function ReportsPage() {
                 key={t.id}
                 onClick={() => setSelectedId(t.id)}
                 className={cn(
-                  "w-full text-left rounded-xl border p-4 transition-all",
+                  "w-full text-start rounded-xl border p-4 transition-all",
                   active
                     ? "border-accent/40 bg-accent-subtle"
                     : "border-bg-border bg-bg-surface hover:border-bg-border-strong hover:bg-bg-elevated/50"
@@ -97,7 +97,7 @@ export default function ReportsPage() {
                 </h3>
                 <p className="text-[12px] text-fg-muted mt-0.5">{report.subtitle}</p>
               </div>
-              <div className="text-right text-[11px] text-fg-subtle leading-relaxed">
+              <div className="text-end text-[11px] text-fg-subtle leading-relaxed">
                 <div className="inline-flex items-center gap-1 justify-end">
                   <Calendar className="h-3 w-3" /> {today}
                 </div>

@@ -1,145 +1,188 @@
-"use client";
-
-import { motion } from "framer-motion";
-import { GitBranch, AlertTriangle, Users, Target, Sparkles } from "lucide-react";
+import Link from "next/link";
 import { AppShell } from "@/components/layout/app-shell";
-import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { StatCard } from "@/components/dashboard/stat-card";
-import { NineBoxGrid } from "@/components/succession/nine-box-grid";
-import { CriticalRolesList } from "@/components/succession/critical-roles-list";
-import { orgMetrics, readyNowCount } from "@/lib/mock-data";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState, Stat, StatusBadge } from "@/components/ui/status";
+import { ApiButton } from "@/components/workflow/api-button";
+import { ApiFormDisclosure } from "@/components/workflow/api-form";
+import { formatNumber, loc } from "@/lib/i18n";
+import { can, pageContext } from "@/server/page";
+import * as succ from "@/server/services/succession";
+import { listEmployees } from "@/server/services/org";
 
-export default function SuccessionPage() {
+export default async function SuccessionPage() {
+  const { ctx, db, t, locale } = await pageContext();
+  const ts = t.succession;
+  if (!can(ctx, "succession.view")) {
+    return (
+      <AppShell title={ts.title} subtitle={ts.subtitle}>
+        <EmptyState>{t.common.restrictedTitle}</EmptyState>
+      </AppShell>
+    );
+  }
+  const [overview, people] = await Promise.all([succ.successionOverview(db, ctx), listEmployees(db, ctx)]);
+  const { summary, positions, levels } = overview;
+  const levelOptions = levels.map((l) => ({ value: l.id, label: loc(locale, l.label, l.labelAr) }));
+  const personOptions = people.filter((p) => p.id !== ctx.employeeId).map((p) => ({ value: p.id, label: loc(locale, p.fullName, p.fullNameAr) }));
+  const sorted = [...positions].sort(
+    (a, b) => Number(b.criticality?.isCritical ?? false) - Number(a.criticality?.isCritical ?? false) || (b.criticality?.score ?? 0) - (a.criticality?.score ?? 0)
+  );
+  const manage = can(ctx, "succession.manage");
+
   return (
-    <AppShell
-      title="Succession Planning"
-      subtitle="Pipeline & readiness"
-      breadcrumb="Succession"
-    >
-      {/* Hero */}
-      <motion.section
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="mb-8 flex flex-wrap items-end justify-between gap-4"
-      >
-        <div>
-          <h2 className="text-3xl lg:text-4xl font-semibold tracking-tightest text-fg leading-tight">
-            Build leadership depth.
-          </h2>
-          <p className="mt-2 text-sm text-fg-muted max-w-xl">
-            Identify successors, surface bench risk, and accelerate readiness across
-            critical roles.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm">
-            Export pipeline
-          </Button>
-          <Button variant="primary" size="sm">
-            <Sparkles className="h-3.5 w-3.5" /> AI Match Successors
-          </Button>
-        </div>
-      </motion.section>
+    <AppShell title={ts.title} subtitle={ts.subtitle}>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+        <Stat label={ts.criticalPositions} value={formatNumber(locale, summary.criticalPositions)} />
+        <Stat
+          label={ts.coverage}
+          value={summary.coverageRate != null ? `${formatNumber(locale, summary.coverageRate)}%` : "—"}
+          hint={`${formatNumber(locale, summary.criticalWithReadyNow)} / ${formatNumber(locale, summary.criticalPositions)}`}
+          tone={summary.coverageRate != null && summary.coverageRate < 50 ? "warning" : undefined}
+        />
+        <Stat label={ts.atRisk} value={formatNumber(locale, summary.atRisk)} tone={summary.atRisk > 0 ? "danger" : "success"} />
+        <Stat label={ts.pending} value={formatNumber(locale, summary.pendingDecisions)} />
+      </div>
 
-      {/* KPI strip */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-        <StatCard
-          label="Succession Readiness"
-          value={`${orgMetrics.successionReadiness}%`}
-          delta={{ value: "+4.1%", positive: true }}
-          icon={GitBranch}
-          spark={[58, 60, 62, 63, 65, 67, 68]}
-          delay={0}
-        />
-        <StatCard
-          label="Bench Strength"
-          value={orgMetrics.bench}
-          delta={{ value: "+3", positive: true }}
-          icon={Users}
-          spark={[18, 19, 20, 21, 22, 23, 24]}
-          sparkColor="#10B981"
-          delay={0.05}
-        />
-        <StatCard
-          label="Critical Roles at Risk"
-          value={orgMetrics.criticalRolesAtRisk}
-          delta={{ value: "-2 closed", positive: true }}
-          icon={AlertTriangle}
-          spark={[12, 11, 10, 9, 9, 8, 7]}
-          sparkColor="#F59E0B"
-          delay={0.1}
-        />
-        <StatCard
-          label="Ready Now"
-          value={readyNowCount}
-          delta={{ value: "+4 this Q", positive: true }}
-          icon={Target}
-          spark={[6, 7, 8, 9, 10, 11, 12]}
-          sparkColor="#3B82F6"
-          delay={0.15}
-        />
-      </section>
-
-      {/* Tabs */}
-      <Tabs defaultValue="9box">
-        <TabsList>
-          <TabsTrigger value="9box">9-Box Grid</TabsTrigger>
-          <TabsTrigger value="roles">Critical Roles</TabsTrigger>
-          <TabsTrigger value="bench">Bench Strength</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="9box">
-          <Card>
-            <CardHeader>
-              <div>
-                <CardTitle>Performance × Potential Matrix</CardTitle>
+      <div className="space-y-4">
+        {sorted.map((row) => (
+          <Card key={row.position.id} data-testid="succession-position">
+            <CardHeader className="items-start">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <CardTitle>{loc(locale, row.position.title, row.position.titleAr)}</CardTitle>
+                  {row.criticality?.isCritical && <StatusBadge status="critical" label={ts.critical} />}
+                  {row.plan && <StatusBadge status={row.risk.level} label={`${ts.risk}: ${t.enums.risk[row.risk.level]}`} />}
+                </div>
                 <CardDescription>
-                  12 employees calibrated · Click any avatar to view profile
+                  {loc(locale, row.departmentName, row.departmentNameAr)} — {ts.incumbent}:{" "}
+                  {row.incumbent ? (
+                    <Link href={`/people/${row.incumbent.id}`} className="text-fg hover:text-accent">
+                      {loc(locale, row.incumbent.fullName, row.incumbent.fullNameAr)}
+                    </Link>
+                  ) : (
+                    ts.vacant
+                  )}
                 </CardDescription>
+                {row.plan && row.risk.reasons.length > 0 && <p className="mt-1 text-[11px] text-fg-subtle">{row.risk.reasons.map((r) => ts.reasons[r]).join(" ")}</p>}
               </div>
-              <Badge variant="accent">
-                <Sparkles className="h-3 w-3" strokeWidth={2.5} /> AI-calibrated
-              </Badge>
+              <div className="text-end text-[11px] text-fg-muted shrink-0">
+                <div>
+                  {ts.criticality}: <span className="font-mono text-fg">{row.criticality ? formatNumber(locale, row.criticality.score, 2) : ts.notAssessed}</span>
+                </div>
+                {manage && (
+                  <div className="mt-1">
+                    <ApiFormDisclosure
+                      trigger={ts.assessCriticality}
+                      variant="ghost"
+                      path={`positions/${row.position.id}/criticality`}
+                      submitLabel={t.common.save}
+                      fields={[
+                        { name: "strategicImpact", label: ts.strategicImpact, type: "number", required: true, min: 1, max: 5, step: 1, defaultValue: row.criticality?.strategicImpact },
+                        { name: "talentScarcity", label: ts.talentScarcity, type: "number", required: true, min: 1, max: 5, step: 1, defaultValue: row.criticality?.talentScarcity },
+                        { name: "vacancyRisk", label: ts.vacancyRisk, type: "number", required: true, min: 1, max: 5, step: 1, defaultValue: row.criticality?.vacancyRisk },
+                        { name: "timeToFill", label: ts.timeToFill, type: "number", required: true, min: 1, max: 5, step: 1, defaultValue: row.criticality?.timeToFill },
+                        { name: "rationale", label: ts.rationale, type: "textarea", required: true },
+                      ]}
+                    />
+                  </div>
+                )}
+              </div>
             </CardHeader>
             <CardContent>
-              <NineBoxGrid />
+              {!row.plan ? (
+                manage ? (
+                  <ApiButton path="succession/plans" body={{ positionId: row.position.id }} label={ts.createPlan} variant="secondary" />
+                ) : (
+                  <EmptyState>{ts.noSuccessors}</EmptyState>
+                )
+              ) : (
+                <div className="space-y-3">
+                  <div className="text-[10px] uppercase tracking-[0.12em] text-fg-subtle font-semibold">{ts.successors}</div>
+                  {row.successors.length === 0 && <EmptyState>{ts.noSuccessors}</EmptyState>}
+                  {row.successors.map((s) => (
+                    <div key={s.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-bg-border px-3 py-2">
+                      <Link href={`/people/${s.employeeId}`} className="text-[13px] font-medium text-fg hover:text-accent">
+                        {loc(locale, s.fullName, s.fullNameAr)}
+                      </Link>
+                      <StatusBadge status={s.readiness?.countsAsReadyNow ? "approved" : s.readiness?.countsAsCoverage ? "in_progress" : "draft"} label={loc(locale, s.readiness?.label, s.readiness?.labelAr)} />
+                      <StatusBadge status={s.status} label={t.enums.nominationStatus[s.status]} />
+                      <span className="text-[11px] text-fg-muted flex-1 min-w-[12rem]">{s.evidence}</span>
+                      {can(ctx, "succession.decide") && s.status === "nominated" && s.nominatedBy !== ctx.userId && (
+                        <>
+                          <ApiButton path={`succession/nominations/${s.id}/decide`} body={{ decision: "approved", note: "Approved by the talent committee." }} label={t.common.approve} variant="secondary" />
+                          <ApiButton path={`succession/nominations/${s.id}/decide`} body={{ decision: "rejected", note: "Not approved by the talent committee." }} label={t.common.reject} variant="ghost" />
+                        </>
+                      )}
+                      {manage && (s.status === "nominated" || s.status === "approved") && (
+                        <ApiFormDisclosure
+                          trigger={ts.reassess}
+                          variant="ghost"
+                          path={`succession/nominations/${s.id}/readiness`}
+                          submitLabel={t.common.save}
+                          columns={1}
+                          fields={[
+                            { name: "readinessLevelId", label: ts.readiness, type: "select", required: true, options: levelOptions, defaultValue: s.readinessLevelId },
+                            { name: "evidence", label: t.common.evidence, type: "textarea", required: true },
+                          ]}
+                        />
+                      )}
+                    </div>
+                  ))}
+                  <div className="flex flex-wrap items-center gap-3 pt-1 text-[12px] text-fg-muted">
+                    <span>
+                      {ts.emergency}:{" "}
+                      <span className="text-fg">
+                        {row.emergencySuccessor ? loc(locale, row.emergencySuccessor.fullName, row.emergencySuccessor.fullNameAr) : ts.emergencyNone}
+                      </span>
+                    </span>
+                  </div>
+                  {manage && (
+                    <div className="flex flex-wrap gap-2">
+                      <ApiFormDisclosure
+                        trigger={ts.nominate}
+                        path={`succession/plans/${row.plan.id}/nominate`}
+                        submitLabel={ts.nominate}
+                        fields={[
+                          {
+                            name: "employeeId",
+                            label: t.common.employee,
+                            type: "select",
+                            required: true,
+                            options: personOptions.filter((p) => p.value !== row.incumbent?.id && !row.successors.some((s) => s.employeeId === p.value)),
+                          },
+                          { name: "readinessLevelId", label: ts.readiness, type: "select", required: true, options: levelOptions },
+                          { name: "evidence", label: t.common.evidence, type: "textarea", required: true },
+                        ]}
+                      />
+                      <ApiFormDisclosure
+                        trigger={ts.setEmergency}
+                        variant="ghost"
+                        path={`succession/plans/${row.plan.id}/emergency`}
+                        submitLabel={t.common.save}
+                        columns={1}
+                        fields={[
+                          { name: "employeeId", label: t.common.employee, type: "select", required: true, options: personOptions },
+                          { name: "notes", label: t.common.note, type: "textarea" },
+                        ]}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
             </CardContent>
           </Card>
-        </TabsContent>
+        ))}
+      </div>
 
-        <TabsContent value="roles">
-          <Card>
-            <CardHeader>
-              <div>
-                <CardTitle>Critical Roles & Successor Pipeline</CardTitle>
-                <CardDescription>
-                  Roles flagged as business-critical with readiness assessment
-                </CardDescription>
-              </div>
-              <Button variant="ghost" size="sm">+ Add role</Button>
-            </CardHeader>
-            <CriticalRolesList />
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="bench">
-          <Card>
-            <CardContent className="py-12">
-              <div className="text-center text-fg-muted">
-                <GitBranch className="h-8 w-8 mx-auto mb-3 text-fg-subtle" strokeWidth={1.5} />
-                <p className="text-sm">Bench strength view coming soon.</p>
-                <p className="text-xs text-fg-subtle mt-1">
-                  Visualize depth charts and successor pools by leadership tier.
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle>{ts.readinessScale}</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          {levels.map((l) => (
+            <StatusBadge key={l.id} status={l.countsAsReadyNow ? "approved" : l.countsAsCoverage ? "in_progress" : "draft"} label={loc(locale, l.label, l.labelAr)} />
+          ))}
+        </CardContent>
+      </Card>
     </AppShell>
   );
 }

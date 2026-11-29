@@ -33,7 +33,7 @@ const categoryTone: Record<string, string> = {
 
 export default function LearningDashboardPage() {
   return (
-    <AppShell title="Learning Dashboard" subtitle="L&D performance" breadcrumb="Learning">
+    <AppShell title="Learning Dashboard" subtitle="L&D performance" breadcrumb="Learning" sampleData>
       {/* Hero */}
       <motion.section
         initial={{ opacity: 0, y: 8 }}
@@ -164,12 +164,12 @@ export default function LearningDashboardPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-bg-border text-left">
+                <tr className="border-b border-bg-border text-start">
                   <th className="px-5 py-3 text-[10px] uppercase tracking-[0.12em] text-fg-subtle font-semibold">Department</th>
                   <th className="px-5 py-3 text-[10px] uppercase tracking-[0.12em] text-fg-subtle font-semibold">Completion</th>
                   <th className="px-5 py-3 text-[10px] uppercase tracking-[0.12em] text-fg-subtle font-semibold hidden sm:table-cell">Hrs / emp</th>
                   <th className="px-5 py-3 text-[10px] uppercase tracking-[0.12em] text-fg-subtle font-semibold">Readiness</th>
-                  <th className="px-5 py-3 text-[10px] uppercase tracking-[0.12em] text-fg-subtle font-semibold text-right hidden md:table-cell">Learners</th>
+                  <th className="px-5 py-3 text-[10px] uppercase tracking-[0.12em] text-fg-subtle font-semibold text-end hidden md:table-cell">Learners</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-bg-border">
@@ -185,7 +185,7 @@ export default function LearningDashboardPage() {
                     <td className="px-5 py-3 w-44">
                       <div className="flex items-center gap-2">
                         <Progress value={d.completion} className="flex-1" />
-                        <span className="font-mono text-[11px] text-fg-muted w-8 text-right">{d.completion}%</span>
+                        <span className="font-mono text-[11px] text-fg-muted w-8 text-end">{d.completion}%</span>
                       </div>
                     </td>
                     <td className="px-5 py-3 hidden sm:table-cell font-mono text-[12px] text-fg-muted">{d.hours}h</td>
@@ -194,7 +194,7 @@ export default function LearningDashboardPage() {
                         {d.readiness}%
                       </Badge>
                     </td>
-                    <td className="px-5 py-3 text-right hidden md:table-cell font-mono text-[12px] text-fg-muted">
+                    <td className="px-5 py-3 text-end hidden md:table-cell font-mono text-[12px] text-fg-muted">
                       {d.learners}
                     </td>
                   </motion.tr>

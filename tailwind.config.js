@@ -56,6 +56,7 @@ module.exports = {
       fontFamily: {
         sans: [
           '"Geist"',
+          '"IBM Plex Sans Arabic"',
           "ui-sans-serif",
           "system-ui",
           "-apple-system",

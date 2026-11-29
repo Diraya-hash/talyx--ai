@@ -1,44 +1,60 @@
 "use client";
 
+// Session context for client components. The role comes from the signed-in
+// user's membership (resolved on the server for every request); it can no
+// longer be switched in the browser. `useRole` keeps its original shape so
+// existing pages keep working.
+
 import * as React from "react";
-import { type Role } from "@/lib/roles";
+import type { Role } from "@/lib/roles";
+import type { Dictionary, Locale } from "@/lib/i18n";
 
-const STORAGE_KEY = "talyx-role";
-const DEFAULT_ROLE: Role = "hrbp";
-
-type RoleContextValue = {
+export type ClientSession = {
   role: Role;
-  setRole: (role: Role) => void;
-  /** false until mounted on the client (persisted value not yet read) */
-  ready: boolean;
+  displayName: string;
+  employeeId: string | null;
+  locale: Locale;
 };
 
-const RoleContext = React.createContext<RoleContextValue | undefined>(undefined);
+type SessionValue = { session: ClientSession | null; t: Dictionary; locale: Locale };
 
-export function RoleProvider({ children }: { children: React.ReactNode }) {
-  const [role, setRoleState] = React.useState<Role>(DEFAULT_ROLE);
-  const [ready, setReady] = React.useState(false);
+const SessionContext = React.createContext<SessionValue | undefined>(undefined);
 
-  React.useEffect(() => {
-    const stored = window.localStorage.getItem(STORAGE_KEY) as Role | null;
-    if (stored) setRoleState(stored);
-    setReady(true);
-  }, []);
+export function RoleProvider({
+  session,
+  dictionary,
+  locale,
+  children,
+}: {
+  session: ClientSession | null;
+  dictionary: Dictionary;
+  locale: Locale;
+  children: React.ReactNode;
+}) {
+  const value = React.useMemo(() => ({ session, t: dictionary, locale }), [session, dictionary, locale]);
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}
 
-  const setRole = React.useCallback((next: Role) => {
-    setRoleState(next);
-    window.localStorage.setItem(STORAGE_KEY, next);
-  }, []);
+function useSessionValue(): SessionValue {
+  const ctx = React.useContext(SessionContext);
+  if (!ctx) throw new Error("useSession must be used within a RoleProvider");
+  return ctx;
+}
 
-  return (
-    <RoleContext.Provider value={{ role, setRole, ready }}>
-      {children}
-    </RoleContext.Provider>
-  );
+export function useSession() {
+  return useSessionValue().session;
+}
+
+/** The UI dictionary for the active locale. */
+export function useT(): Dictionary {
+  return useSessionValue().t;
+}
+
+export function useLocale(): Locale {
+  return useSessionValue().locale;
 }
 
 export function useRole() {
-  const ctx = React.useContext(RoleContext);
-  if (!ctx) throw new Error("useRole must be used within a RoleProvider");
-  return ctx;
+  const session = useSession();
+  return { role: (session?.role ?? "employee") as Role, ready: true };
 }

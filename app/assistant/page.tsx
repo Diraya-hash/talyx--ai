@@ -57,10 +57,10 @@ export default function AssistantPage() {
   }
 
   return (
-    <AppShell title="AI Assistant" subtitle="Talent intelligence chat" breadcrumb="Assistant">
+    <AppShell title="AI Assistant" subtitle="Talent intelligence chat" breadcrumb="Assistant" sampleData>
       <div className="flex flex-col h-[calc(100vh-10.5rem)] max-w-3xl mx-auto">
         {/* Conversation */}
-        <div ref={scrollRef} className="flex-1 overflow-y-auto pr-1 space-y-5">
+        <div ref={scrollRef} className="flex-1 overflow-y-auto pe-1 space-y-5">
           {messages.map((m) => (
             <Message key={m.id} msg={m} onPrompt={send} />
           ))}

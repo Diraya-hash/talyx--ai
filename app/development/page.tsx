@@ -1,312 +1,362 @@
-"use client";
-
-import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import {
-  Calendar,
-  Download,
-  Share2,
-  ChevronDown,
-  Circle,
-  Clock,
-  CheckCircle2,
-  Plus,
-  Sparkles,
-  Compass,
-} from "lucide-react";
+import Link from "next/link";
 import { AppShell } from "@/components/layout/app-shell";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-  CardDescription,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import {
-  activeIDP,
-  proficiencyLabels,
-  type DevelopmentGoal,
-} from "@/lib/mock-data";
-import { cn } from "@/lib/utils";
+import { EmptyState, StatusBadge } from "@/components/ui/status";
+import { ApiButton } from "@/components/workflow/api-button";
+import { ApiFormDisclosure } from "@/components/workflow/api-form";
+import { formatDate, formatNumber, loc } from "@/lib/i18n";
+import { can, pageContext, tryRead } from "@/server/page";
+import { visibleEmployeeIds } from "@/server/rbac";
+import * as idpSvc from "@/server/services/idp";
+import { getEmployee, listCompetencies, listEmployees } from "@/server/services/org";
+import { listLearningPrograms } from "@/server/services/lna";
 
-const statusConfig = {
-  not_started: { label: "Not started", icon: Circle, variant: "default" as const },
-  in_progress: { label: "In progress", icon: Clock, variant: "warning" as const },
-  completed: { label: "Completed", icon: CheckCircle2, variant: "success" as const },
-};
+const METHODS = ["stretch_assignment", "job_rotation", "on_the_job_project", "coaching", "mentoring", "peer_learning", "formal_learning", "certification"] as const;
+const STATUSES = ["not_started", "in_progress", "completed", "blocked", "cancelled"] as const;
 
-export default function DevelopmentPage() {
-  const [goals, setGoals] = useState<DevelopmentGoal[]>(activeIDP);
-  const [expandedId, setExpandedId] = useState<string | null>(goals[0]?.id ?? null);
+export default async function DevelopmentPage({ searchParams }: { searchParams: { employee?: string } }) {
+  const { ctx, db, t, locale } = await pageContext();
+  const td = t.development;
+  const employeeId = searchParams.employee ?? ctx.employeeId;
+  const team = ctx.role !== "employee" ? await idpSvc.idpOverview(db, ctx, await visibleEmployeeIds(db, ctx)) : [];
 
-  function cycleStatus(id: string) {
-    setGoals((prev) =>
-      prev.map((g) => {
-        if (g.id !== id) return g;
-        const order: DevelopmentGoal["status"][] = [
-          "not_started",
-          "in_progress",
-          "completed",
-        ];
-        const next = order[(order.indexOf(g.status) + 1) % order.length];
-        const progress =
-          next === "not_started" ? 0 : next === "completed" ? 100 : g.progress || 25;
-        return { ...g, status: next, progress };
-      })
+  if (!employeeId) {
+    return (
+      <AppShell title={td.title} subtitle={td.subtitle}>
+        <TeamPlans team={team} t={t} locale={locale} />
+      </AppShell>
     );
   }
-
-  const overallProgress = Math.round(
-    goals.reduce((sum, g) => sum + g.progress, 0) / Math.max(1, goals.length)
-  );
-  const completed = goals.filter((g) => g.status === "completed").length;
-  const inProgress = goals.filter((g) => g.status === "in_progress").length;
+  const emp = await tryRead(() => getEmployee(db, ctx, employeeId));
+  if (!emp) {
+    return (
+      <AppShell title={td.title} subtitle={td.subtitle}>
+        <EmptyState>{t.common.restrictedTitle}</EmptyState>
+      </AppShell>
+    );
+  }
+  const plans = await idpSvc.listIdps(db, ctx, emp.id);
+  const current = plans.find((p) => ["draft", "submitted", "active"].includes(p.status)) ?? plans[0];
+  const [plan, proposals, competencies, programs, people] = await Promise.all([
+    current ? idpSvc.getIdp(db, ctx, current.id) : Promise.resolve(null),
+    current && current.status !== "completed" && current.status !== "cancelled" ? idpSvc.proposeObjectives(db, ctx, current.id) : Promise.resolve([]),
+    listCompetencies(db, ctx),
+    listLearningPrograms(db, ctx),
+    listEmployees(db, ctx),
+  ]);
+  const name = loc(locale, emp.fullName, emp.fullNameAr);
+  const today = new Date().toISOString().slice(0, 10);
 
   return (
-    <AppShell
-      title="Talent Development"
-      subtitle="Individual Development Plan"
-      breadcrumb="Development"
-    >
-      {/* Hero */}
-      <motion.section
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="mb-8 flex flex-wrap items-end justify-between gap-4"
-      >
-        <div>
-          <p className="text-xs text-fg-muted mb-2">Cycle · 2026 Q2 – Q4</p>
-          <h2 className="text-3xl lg:text-4xl font-semibold tracking-tightest text-fg leading-tight">
-            Four goals.{" "}
-            <span className="text-fg-muted italic font-normal">One trajectory.</span>
-          </h2>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm">
-            <Share2 className="h-3.5 w-3.5" />
-            Share
-          </Button>
-          <Button variant="primary" size="sm">
-            <Download className="h-3.5 w-3.5" />
-            Export PDF
-          </Button>
-        </div>
-      </motion.section>
-
-      {/* Stats strip */}
-      <section className="grid grid-cols-2 md:grid-cols-4 gap-px rounded-xl border border-bg-border overflow-hidden bg-bg-border mb-8">
-        {[
-          { label: "Overall progress", value: `${overallProgress}%`, accent: true },
-          { label: "Total goals", value: goals.length.toString() },
-          { label: "In progress", value: inProgress.toString() },
-          { label: "Completed", value: completed.toString() },
-        ].map((s, i) => (
-          <motion.div
-            key={i}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: i * 0.05 }}
-            className="bg-bg-surface px-5 py-4"
-          >
-            <div className="text-[10px] uppercase tracking-[0.14em] text-fg-subtle font-semibold mb-2">
-              {s.label}
-            </div>
-            <div
-              className={cn(
-                "text-2xl font-semibold tracking-tightest leading-none",
-                s.accent ? "text-accent-fg" : "text-fg"
-              )}
-            >
-              {s.value}
-            </div>
-          </motion.div>
-        ))}
-      </section>
-
-      {/* AI Recommendation */}
-      <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2 }}
-        className="mb-8"
-      >
-        <div className="relative rounded-xl border border-accent/20 bg-gradient-to-br from-accent-subtle via-bg-surface to-bg-surface overflow-hidden glow-border">
-          <div className="absolute inset-0 bg-grid opacity-30 pointer-events-none" />
-          <div className="absolute -top-24 -right-24 h-48 w-48 rounded-full bg-accent/20 blur-3xl pointer-events-none" />
-          <div className="relative p-5 flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <div className="relative">
-                <Sparkles className="h-4 w-4 text-accent mt-0.5" strokeWidth={2} />
-                <div className="absolute inset-0 blur-md bg-accent/40 -z-10" />
-              </div>
-              <div>
-                <div className="text-[10px] uppercase tracking-[0.14em] text-accent-fg font-semibold mb-1">
-                  AI Recommendation
-                </div>
-                <p className="text-[14px] text-fg leading-snug max-w-2xl">
-                  Based on your role and recent assessments, prioritize{" "}
-                  <span className="font-semibold">AI in Learning</span> and{" "}
-                  <span className="font-semibold">Data-Driven Decision Making</span>{" "}
-                  this quarter — both are gating skills for your next career step.
-                </p>
-              </div>
-            </div>
-            <Button variant="primary" size="sm">
-              Apply suggestions
-            </Button>
-          </div>
-        </div>
-      </motion.div>
-
-      {/* Goals */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between mb-2">
-          <h3 className="text-base font-semibold tracking-tight text-fg">
-            Development Goals
-          </h3>
-          <Button variant="ghost" size="sm">
-            <Plus className="h-3.5 w-3.5" />
-            Add goal
-          </Button>
-        </div>
-
-        {goals.map((goal, idx) => {
-          const expanded = expandedId === goal.id;
-          const Status = statusConfig[goal.status];
-          const StatusIcon = Status.icon;
-
-          return (
-            <motion.div
-              key={goal.id}
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: idx * 0.06 }}
-            >
-              <Card className="overflow-hidden">
-                <button
-                  onClick={() => setExpandedId(expanded ? null : goal.id)}
-                  className="w-full text-left px-5 py-4 hover:bg-bg-elevated/40 transition-colors"
-                >
-                  <div className="flex flex-wrap items-center gap-4">
-                    <span className="font-mono text-[11px] text-fg-subtle shrink-0">
-                      {String(idx + 1).padStart(2, "0")}
-                    </span>
-
-                    <div className="flex-1 min-w-[240px]">
-                      <div className="flex items-center gap-2 mb-1">
-                        <Badge variant={goal.priority}>{goal.priority}</Badge>
-                        <span className="text-[11px] text-fg-subtle inline-flex items-center gap-1">
-                          <Calendar className="h-3 w-3" /> {goal.deadline}
-                        </span>
-                      </div>
-                      <h4 className="text-[15px] font-semibold tracking-tight text-fg leading-tight">
-                        {goal.competencyName}
-                      </h4>
-                      <p className="text-[11px] text-fg-subtle mt-0.5">
-                        {proficiencyLabels[goal.currentLevel]} →{" "}
-                        <span className="text-accent-fg font-semibold">
-                          {proficiencyLabels[goal.targetLevel]}
-                        </span>
-                      </p>
-                    </div>
-
-                    <div className="hidden md:block w-32">
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-[10px] uppercase tracking-[0.12em] text-fg-subtle font-semibold">
-                          Progress
-                        </span>
-                        <span className="text-[11px] font-mono text-fg">
-                          {goal.progress}%
-                        </span>
-                      </div>
-                      <Progress value={goal.progress} />
-                    </div>
-
-                    <div
-                      role="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        cycleStatus(goal.id);
-                      }}
-                      className="cursor-pointer select-none"
-                    >
-                      <Badge variant={Status.variant}>
-                        <StatusIcon className="h-3 w-3" strokeWidth={2.5} />
-                        {Status.label}
-                      </Badge>
-                    </div>
-
-                    <ChevronDown
-                      className={cn(
-                        "h-4 w-4 text-fg-subtle shrink-0 transition-transform",
-                        expanded && "rotate-180"
-                      )}
-                    />
+    <AppShell title={td.title} subtitle={`${td.viewFor} ${name}`}>
+      {!plan ? (
+        <Card>
+          <CardContent className="space-y-3">
+            <EmptyState>{td.noPlan}</EmptyState>
+            <ApiFormDisclosure
+              trigger={td.create}
+              variant="primary"
+              path="idps"
+              submitLabel={t.common.create}
+              columns={1}
+              extra={{ employeeId: emp.id, careerAspiration: emp.careerAspiration }}
+              fields={[{ name: "title", label: td.planTitle, required: true, defaultValue: `${td.plan} ${new Date().getFullYear()}` }]}
+            />
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid gap-6 xl:grid-cols-3">
+          <div className="xl:col-span-2 space-y-6">
+            <Card>
+              <CardHeader className="items-start">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CardTitle>{plan.idp.title}</CardTitle>
+                    <StatusBadge status={plan.idp.status} label={t.enums.idpStatus[plan.idp.status]} />
                   </div>
-                </button>
+                  <CardDescription>
+                    <Link href={`/people/${emp.id}`} className="hover:text-fg">
+                      {name}
+                    </Link>
+                    {plan.employee.careerAspiration && ` — ${plan.employee.careerAspiration}`}
+                  </CardDescription>
+                </div>
+                <div className="flex flex-wrap gap-2 justify-end">
+                  {plan.permissions.canSubmit && <ApiButton path={`idps/${plan.idp.id}/submit`} label={td.submitPlan} />}
+                  {plan.permissions.canApprove && <ApiButton path={`idps/${plan.idp.id}/approve`} label={td.approvePlan} />}
+                  {plan.permissions.canApprove && (
+                    <ApiFormDisclosure trigger={td.returnPlan} variant="ghost" path={`idps/${plan.idp.id}/return`} submitLabel={td.returnPlan} columns={1} fields={[{ name: "comment", label: t.common.note, type: "textarea", required: true }]} />
+                  )}
+                  {plan.permissions.canEvaluate && (
+                    <ApiFormDisclosure
+                      trigger={td.evaluate}
+                      variant="secondary"
+                      path={`idps/${plan.idp.id}/evaluate`}
+                      submitLabel={t.common.save}
+                      columns={1}
+                      fields={[
+                        { name: "effectivenessRating", label: td.effectiveness, type: "number", required: true, min: 1, max: 5, step: 1 },
+                        { name: "effectivenessNote", label: td.effectivenessNote, type: "textarea", required: true },
+                      ]}
+                    />
+                  )}
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="flex items-center gap-3">
+                  <Progress value={plan.progress} className="flex-1" />
+                  <span className="font-mono text-[12px] text-fg">{formatNumber(locale, plan.progress)}%</span>
+                </div>
+                {plan.idp.effectivenessRating != null && (
+                  <p className="mt-3 text-[12px] text-fg-muted">
+                    {td.effectiveness}: <span className="font-mono text-fg">{formatNumber(locale, plan.idp.effectivenessRating)}</span> — {plan.idp.effectivenessNote}
+                  </p>
+                )}
+              </CardContent>
+            </Card>
 
-                <AnimatePresence>
-                  {expanded && (
-                    <motion.div
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: "auto", opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.25 }}
-                      className="overflow-hidden border-t border-bg-border bg-bg/40"
-                    >
-                      <div className="p-5 grid grid-cols-1 lg:grid-cols-3 gap-3">
-                        {[
-                          { label: "70 · Experiential", sub: "Learning by doing", text: goal.method.experiential },
-                          { label: "20 · Social", sub: "Learning from others", text: goal.method.social },
-                          { label: "10 · Formal", sub: "Structured learning", text: goal.method.formal },
-                        ].map((m, i) => (
-                          <div
-                            key={i}
-                            className="rounded-lg border border-bg-border bg-bg-surface p-4"
-                          >
-                            <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-accent-fg font-semibold mb-1">
-                              {m.label}
-                            </div>
-                            <div className="text-[11px] text-fg-subtle mb-2.5">{m.sub}</div>
-                            <p className="text-[12px] text-fg leading-relaxed">{m.text}</p>
-                            <button className="mt-3 text-[11px] text-fg-muted hover:text-fg font-medium underline underline-offset-4 decoration-fg-dim">
-                              Edit
-                            </button>
-                          </div>
-                        ))}
+            <div className="flex items-center justify-between">
+              <h2 className="text-[14px] font-semibold text-fg">{td.objectives}</h2>
+              {plan.permissions.canEdit && (
+                <ApiFormDisclosure
+                  trigger={td.addObjective}
+                  path={`idps/${plan.idp.id}/objectives`}
+                  submitLabel={t.common.add}
+                  fields={[
+                    { name: "title", label: t.common.title, required: true, wide: true },
+                    { name: "source", label: td.source, type: "select", required: true, defaultValue: "manual", options: (["manual", "career_aspiration", "performance", "competency_gap", "skill_gap"] as const).map((s) => ({ value: s, label: t.enums.idpSource[s] })) },
+                    { name: "competencyId", label: t.review.competencies, type: "select", options: competencies.map((c) => ({ value: c.id, label: loc(locale, c.name, c.nameAr) })) },
+                    { name: "currentLevel", label: td.from, type: "number", min: 1, max: 5, step: 1 },
+                    { name: "targetLevel", label: td.to, type: "number", min: 1, max: 5, step: 1 },
+                  ]}
+                />
+              )}
+            </div>
+            {plan.objectives.length === 0 && <EmptyState>{td.objectivesEmpty}</EmptyState>}
+            {plan.objectives.map((o) => (
+              <Card key={o.id} data-testid="idp-objective">
+                <CardHeader className="items-start">
+                  <div>
+                    <CardTitle className="leading-snug">{o.title}</CardTitle>
+                    <CardDescription>
+                      {td.source}: {t.enums.idpSource[o.source]}
+                      {o.competencyName && ` — ${loc(locale, o.competencyName, o.competencyNameAr)}`}
+                      {o.currentLevel != null && o.targetLevel != null && ` (${formatNumber(locale, o.currentLevel)} → ${formatNumber(locale, o.targetLevel)})`}
+                    </CardDescription>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {o.actions.map((a) => (
+                    <div key={a.id} className="rounded-lg border border-bg-border p-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[13px] font-medium text-fg">{a.title}</span>
+                        <StatusBadge status={a.status} label={t.enums.actionStatus[a.status]} />
+                        <span className="text-[11px] text-fg-subtle">
+                          {t.enums.method[a.method]} — {t.enums.bucket[a.bucket]}
+                        </span>
+                        {a.overdue && <StatusBadge status="high" label={td.overdue} />}
                       </div>
+                      <p className="mt-1 text-[12px] text-fg-muted">{a.description}</p>
+                      <dl className="mt-2 grid gap-x-4 gap-y-1 text-[11px] sm:grid-cols-2">
+                        <div>
+                          <dt className="inline text-fg-subtle">{t.common.owner}: </dt>
+                          <dd className="inline text-fg">{loc(locale, a.ownerName, a.ownerNameAr)}</dd>
+                        </div>
+                        <div>
+                          <dt className="inline text-fg-subtle">{t.common.dueDate}: </dt>
+                          <dd className="inline text-fg">
+                            {formatDate(locale, a.startDate)} – {formatDate(locale, a.dueDate)}
+                          </dd>
+                        </div>
+                        <div className="sm:col-span-2">
+                          <dt className="inline text-fg-subtle">{td.successCriteria}: </dt>
+                          <dd className="inline text-fg">{a.successCriteria}</dd>
+                        </div>
+                        {a.completionEvidence && (
+                          <div className="sm:col-span-2">
+                            <dt className="inline text-fg-subtle">{td.completionEvidence}: </dt>
+                            <dd className="inline text-fg">{a.completionEvidence}</dd>
+                          </div>
+                        )}
+                        {a.programTitle && (
+                          <div className="sm:col-span-2 text-fg-subtle">{a.programTitle}</div>
+                        )}
+                      </dl>
+                      <div className="mt-2 flex items-center gap-3">
+                        <Progress value={a.status === "completed" ? 100 : a.progress} className="flex-1" />
+                        <span className="font-mono text-[11px] text-fg-muted">{formatNumber(locale, a.status === "completed" ? 100 : a.progress)}%</span>
+                      </div>
+                      {plan.permissions.canEdit && a.status !== "completed" && a.status !== "cancelled" && (
+                        <div className="mt-2">
+                          <ApiFormDisclosure
+                            trigger={td.updateAction}
+                            variant="ghost"
+                            method="PATCH"
+                            path={`actions/${a.id}`}
+                            submitLabel={t.common.save}
+                            fields={[
+                              { name: "status", label: t.common.status, type: "select", required: true, defaultValue: a.status, options: STATUSES.map((s) => ({ value: s, label: t.enums.actionStatus[s] })) },
+                              { name: "progress", label: t.common.progress, type: "number", min: 0, max: 100, step: 5, defaultValue: a.progress },
+                              { name: "completionEvidence", label: td.completionEvidence, type: "textarea" },
+                            ]}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                  {plan.permissions.canEdit && (
+                    <ApiFormDisclosure
+                      trigger={td.addAction}
+                      variant="ghost"
+                      path={`idps/${plan.idp.id}/actions`}
+                      submitLabel={t.common.add}
+                      extra={{ objectiveId: o.id }}
+                      fields={[
+                        { name: "title", label: t.common.title, required: true },
+                        { name: "method", label: td.method, type: "select", required: true, options: METHODS.map((m) => ({ value: m, label: `${t.enums.method[m]}` })) },
+                        { name: "description", label: t.common.description, type: "textarea", required: true },
+                        { name: "ownerEmployeeId", label: t.common.owner, type: "select", options: people.map((p) => ({ value: p.id, label: loc(locale, p.fullName, p.fullNameAr) })) },
+                        { name: "learningProgramId", label: t.lna.program, type: "select", options: programs.map((p) => ({ value: p.id, label: loc(locale, p.title, p.titleAr) })) },
+                        { name: "startDate", label: t.common.startDate, type: "date", required: true, defaultValue: today },
+                        { name: "dueDate", label: t.common.dueDate, type: "date", required: true },
+                        { name: "successCriteria", label: td.successCriteria, type: "textarea", required: true },
+                      ]}
+                    />
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
 
-                      <div className="px-5 pb-5 flex flex-wrap items-center justify-between gap-3">
-                        <p className="text-[11px] text-fg-subtle">
-                          Click the status badge to cycle through states.
-                        </p>
-                        <div className="flex gap-2">
-                          <Button variant="ghost" size="sm">Edit goal</Button>
-                          <Button variant="outline" size="sm">Add reflection</Button>
+          <div className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle>{td.mix}</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {(["experience", "exposure", "education"] as const).map((b) => (
+                  <div key={b}>
+                    <div className="flex justify-between text-[12px]">
+                      <span className="text-fg">{t.enums.bucket[b]}</span>
+                      <span className="font-mono text-fg-muted">{formatNumber(locale, Math.round(plan.mix.mix[b] * 100))}%</span>
+                    </div>
+                    <Progress value={plan.mix.mix[b] * 100} className="mt-1" />
+                  </div>
+                ))}
+                <p className="pt-1 text-[11px] text-fg-subtle">{plan.mix.balanced ? td.mixBalanced : plan.mix.notes.join(" ")}</p>
+              </CardContent>
+            </Card>
+
+            {plan.permissions.canEdit && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>{td.proposals}</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  {proposals.length === 0 && <EmptyState>{td.proposalsEmpty}</EmptyState>}
+                  {proposals.map((p, i) => {
+                    const { reason, ...body } = p;
+                    return (
+                      <div key={i} className="rounded-lg border border-bg-border p-3">
+                        <div className="text-[12px] font-medium text-fg">{p.title}</div>
+                        <div className="mt-0.5 text-[11px] text-fg-muted">
+                          {t.enums.idpSource[p.source]} — {reason}
+                        </div>
+                        <div className="mt-2">
+                          <ApiButton path={`idps/${plan.idp.id}/objectives`} body={body} label={td.useProposal} variant="secondary" />
                         </div>
                       </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                    );
+                  })}
+                </CardContent>
               </Card>
-            </motion.div>
-          );
-        })}
-      </section>
+            )}
 
-      {/* Footer */}
-      <section className="mt-10 rounded-xl border border-dashed border-bg-border-strong p-6 text-center bg-bg-surface/40">
-        <Compass className="h-6 w-6 text-fg-subtle mx-auto mb-3" strokeWidth={1.5} />
-        <p className="text-sm text-fg-muted leading-relaxed max-w-xl mx-auto">
-          Your plan is reviewed quarterly. Update goal status as you progress and
-          reflect on what you've learned to make future analyses sharper.
-        </p>
-      </section>
+            <Card>
+              <CardHeader>
+                <CardTitle>{td.milestones}</CardTitle>
+                {plan.permissions.canEdit && (
+                  <ApiFormDisclosure
+                    trigger={td.addMilestone}
+                    variant="ghost"
+                    path={`idps/${plan.idp.id}/milestones`}
+                    submitLabel={t.common.add}
+                    columns={1}
+                    fields={[
+                      { name: "title", label: t.common.title, required: true },
+                      { name: "dueDate", label: t.common.dueDate, type: "date", required: true },
+                    ]}
+                  />
+                )}
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {plan.milestones.length === 0 && <EmptyState>{t.common.none}</EmptyState>}
+                {plan.milestones.map((m) => (
+                  <div key={m.id} className="flex items-center justify-between gap-2 text-[12px]">
+                    <span className="text-fg">
+                      {m.title} <span className="text-fg-subtle">({formatDate(locale, m.dueDate)})</span>
+                    </span>
+                    {m.achievedAt ? (
+                      <StatusBadge status="completed" label={td.achieved} />
+                    ) : (
+                      plan.permissions.canEdit && <ApiButton path={`milestones/${m.id}/achieve`} label={td.markAchieved} variant="ghost" />
+                    )}
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>{td.feedback}</CardTitle>
+                {plan.permissions.canGiveFeedback && (
+                  <ApiFormDisclosure trigger={td.addFeedback} variant="ghost" path={`idps/${plan.idp.id}/feedback`} submitLabel={t.common.add} columns={1} fields={[{ name: "body", label: td.feedback, type: "textarea", required: true }]} />
+                )}
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {plan.feedback.length === 0 && <EmptyState>{td.feedbackEmpty}</EmptyState>}
+                {plan.feedback.map((f) => (
+                  <div key={f.id} className="rounded-lg bg-bg-elevated/50 p-3 text-[12px]">
+                    <p className="text-fg">{f.body}</p>
+                    <div className="mt-1 text-[11px] text-fg-subtle">
+                      {f.author}, {formatDate(locale, f.createdAt)}
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      )}
+
+      {can(ctx, "idp.approve") && team.length > 0 && (
+        <div className="mt-8">
+          <TeamPlans team={team} t={t} locale={locale} />
+        </div>
+      )}
     </AppShell>
+  );
+}
+
+function TeamPlans({ team, t, locale }: { team: Awaited<ReturnType<typeof idpSvc.idpOverview>>; t: import("@/lib/i18n").Dictionary; locale: "en" | "ar" }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t.development.team}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        {team.length === 0 && <EmptyState>{t.development.teamEmpty}</EmptyState>}
+        {team.map((p) => (
+          <Link key={p.id} href={`/development?employee=${p.employeeId}`} className="flex flex-wrap items-center gap-3 rounded-lg border border-bg-border px-3 py-2 hover:bg-bg-elevated/40">
+            <span className="text-[13px] font-medium text-fg min-w-[10rem]">{loc(locale, p.fullName, p.fullNameAr)}</span>
+            <StatusBadge status={p.status} label={t.enums.idpStatus[p.status]} />
+            <span className="text-[11px] text-fg-muted">{p.title}</span>
+            <span className="ms-auto font-mono text-[11px] text-fg-muted">{formatNumber(locale, p.progress)}%</span>
+            {p.overdueCount > 0 && <StatusBadge status="high" label={`${formatNumber(locale, p.overdueCount)} ${t.development.overdue}`} />}
+          </Link>
+        ))}
+      </CardContent>
+    </Card>
   );
 }

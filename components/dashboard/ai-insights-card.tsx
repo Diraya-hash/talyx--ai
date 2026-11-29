@@ -14,7 +14,7 @@ export function AIInsightsCard() {
       className="relative rounded-xl border border-accent/20 bg-gradient-to-br from-accent-subtle via-bg-surface to-bg-surface overflow-hidden glow-border"
     >
       <div className="absolute inset-0 bg-grid opacity-30 pointer-events-none" />
-      <div className="absolute -top-24 -right-24 h-48 w-48 rounded-full bg-accent/20 blur-3xl pointer-events-none" />
+      <div className="absolute -top-24 -end-24 h-48 w-48 rounded-full bg-accent/20 blur-3xl pointer-events-none" />
 
       <div className="relative p-5">
         <div className="flex items-center gap-2 mb-4">
@@ -25,7 +25,7 @@ export function AIInsightsCard() {
           <span className="text-[11px] uppercase tracking-[0.14em] text-accent-fg font-semibold">
             AI Insights
           </span>
-          <span className="ml-auto inline-flex items-center gap-1.5 text-[10px] text-fg-subtle">
+          <span className="ms-auto inline-flex items-center gap-1.5 text-[10px] text-fg-subtle">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse-soft" />
             Live
           </span>

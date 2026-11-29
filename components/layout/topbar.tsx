@@ -2,7 +2,7 @@
 
 import { Bell, ChevronDown, Sparkles } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
-import { currentUser } from "@/lib/mock-data";
+import { useSession, useT } from "@/components/role-provider";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 
@@ -15,6 +15,10 @@ export function Topbar({
   subtitle?: string;
   breadcrumb?: string;
 }) {
+  const session = useSession();
+  const t = useT();
+  const name = session?.displayName ?? "";
+  const initials = name.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   return (
     <header className="no-print sticky top-0 z-20 border-b border-bg-border bg-bg/80 backdrop-blur-xl">
       <div className="flex items-center gap-4 px-6 lg:px-8 h-14">
@@ -41,7 +45,7 @@ export function Topbar({
           <Button variant="secondary" size="sm" className="hidden md:inline-flex gap-1.5">
             <Sparkles className="h-3.5 w-3.5 text-accent" strokeWidth={2} />
             Ask AI
-            <kbd className="ml-1 text-[9px] font-mono px-1 py-0.5 rounded bg-bg border border-bg-border">
+            <kbd className="ms-1 text-[9px] font-mono px-1 py-0.5 rounded bg-bg border border-bg-border">
               ⌘J
             </kbd>
           </Button>
@@ -50,21 +54,17 @@ export function Topbar({
 
           <button className="relative inline-flex h-8 w-8 items-center justify-center rounded-md border border-bg-border text-fg-muted hover:bg-bg-surface hover:text-fg transition-colors">
             <Bell className="h-3.5 w-3.5" strokeWidth={1.75} />
-            <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-accent ring-2 ring-bg" />
+            <span className="absolute top-1.5 end-1.5 h-1.5 w-1.5 rounded-full bg-accent ring-2 ring-bg" />
           </button>
 
-          <button className="flex items-center gap-2 pl-1.5 pr-2 py-1 rounded-md hover:bg-bg-surface transition-colors">
-            <Avatar
-              initials={currentUser.initials}
-              gradient={currentUser.avatarColor}
-              size="sm"
-            />
-            <div className="hidden sm:block text-left leading-tight">
+          <button className="flex items-center gap-2 ps-1.5 pe-2 py-1 rounded-md hover:bg-bg-surface transition-colors">
+            <Avatar initials={initials} gradient="from-teal-600 to-emerald-500" size="sm" />
+            <div className="hidden sm:block text-start leading-tight">
               <div className="text-[12px] font-medium text-fg tracking-tight">
-                {currentUser.name.split(" ")[0]}
+                {name.split(" ")[0]}
               </div>
               <div className="text-[10px] text-fg-subtle">
-                {currentUser.department}
+                {session ? t.roles[session.role] : ""}
               </div>
             </div>
             <ChevronDown
